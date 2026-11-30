@@ -26,6 +26,12 @@ namespace MyUnityPackage.ProgressionSystem
         public abstract void Start();
         public abstract void Stop();
 
+        /// <summary>Sets the progress silently (no event), to restore a saved quest.</summary>
+        public virtual void Restore(int progress)
+        {
+            CurrentProgression = Math.Clamp(progress, 0, MaxProgression);
+        }
+
         protected void AddProgress(int amount)
         {
             if (IsCompleted || amount <= 0)

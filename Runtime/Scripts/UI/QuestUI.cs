@@ -6,75 +6,112 @@ using MyUnityPackage.Toolkit;
 namespace MyUnityPackage.ProgressionSystem
 {
     /// <summary>
-    /// QuestUI is a UI component that displays a quest in the list of quests. 
-    /// It is used to display the quest title, description and current progression.
-    /// It is also used to update the current progression when the quest is completed.
+    /// QuestUI is a UI component that displays a quest in the list of quests (title, description, progression,
+    /// rewards) with three states: locked, in progress and completed.
+    /// A tap opens the quest details (<see cref="UI_QuestDetails"/>), where the quest can be tracked.
     /// </summary>
     public class QuestUI : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
     {
         [SerializeField] private TextMeshProUGUI titleText;
         [SerializeField] private TextMeshProUGUI descriptionText;
         [SerializeField] private TextMeshProUGUI progressionText;
+        [Tooltip("Shown while the quest is locked (not started).")]
         [SerializeField] private GameObject lockImage;
+        [Tooltip("Shown while the quest is tracked.")]
         [SerializeField] private GameObject trackImage;
+        [Tooltip("Optional. Shown once the quest is completed.")]
+        [SerializeField] private GameObject completedImage;
+        [Tooltip("Optional. Image (type Filled) showing the step progression.")]
+        [SerializeField] private UnityEngine.UI.Image progressFill;
 
+        [Header("Rewards (optional)")]
+        [SerializeField] private GameObject rewardTemplate;
+        [SerializeField] private Transform rewardsContainer;
+
+        [Tooltip("Desktop only: open the details on hover and track on click (no hover on touch screens).")]
+        [SerializeField] private bool openDetailsOnHover;
 
         private Quest quest;
-        private bool isActive = true;
-        private bool isTracked = false;
-
         private QuestManager questManager;
+
+        /// <summary>The quest displayed by this card (null on the template).</summary>
+        public Quest Quest => quest;
+
+        private bool IsLocked => !quest.isActive;
 
         public void Setup(Quest _quest)
         {
             questManager = ServiceLocator.GetService<QuestManager>();
             quest = _quest;
             MUPLogger.Info("Setup QuestUI - " + " id : " + quest.id + " title : " + quest.title);
-            titleText.text = quest.title;
-            descriptionText.text = quest.description;
-            progressionText.text = quest.currentProgression + " / " + quest.maxProgression;
-            quest.OnStarted += delegate { SetActive(true); };
+            titleText.text = ProgressionText.Localize(quest.title);
+            descriptionText.text = ProgressionText.Localize(quest.description);
+            if (rewardTemplate != null && rewardsContainer != null)
+                RewardItemUI.Populate(rewardTemplate, rewardsContainer, quest.rewards);
+
+            quest.OnStarted += RefreshState;
             quest.OnProgressionChanged += UpdateQuestUI;
-            quest.OnCompleted += delegate { SetActive(false);  questManager.TrackQuest(quest, false);};
-            SetActive(false);
+            quest.OnCompleted += OnQuestCompleted;
+            quest.OnTrackChanged += RefreshState;
+            UpdateQuestUI();
+            RefreshState();
+        }
+
+        private void OnDestroy()
+        {
+            if (quest == null)
+                return;
+            quest.OnStarted -= RefreshState;
+            quest.OnProgressionChanged -= UpdateQuestUI;
+            quest.OnCompleted -= OnQuestCompleted;
+            quest.OnTrackChanged -= RefreshState;
         }
 
         public void UpdateQuestUI()
         {
-            MUPLogger.Info("UpdateQuestUI - " + " current : " + quest.currentProgression + " max : " + quest.maxProgression);
             progressionText.text = quest.currentProgression + " / " + quest.maxProgression;
+            if (progressFill != null)
+                progressFill.fillAmount = quest.maxProgression > 0 ? (float)quest.currentProgression / quest.maxProgression : 0f;
         }
 
         public void OnPointerEnter(PointerEventData eventData)
         {
-            if (!isActive) return;
-
-            MUPLogger.Info("Mouse hover QuestUI");
-            questManager.ShowExtendedQuestUI(quest);   
+            if (!openDetailsOnHover || IsLocked) return;
+            questManager.ShowQuestDetails(quest);
         }
 
         public void OnPointerExit(PointerEventData eventData)
         {
-            if (!isActive) return;
-
-            MUPLogger.Info("Mouse leave QuestUI");
-            questManager.HideExtendedQuestUI();
+            if (!openDetailsOnHover || IsLocked) return;
+            questManager.HideQuestDetails();
         }
 
         public void OnPointerClick(PointerEventData eventData)
         {
-            if (!isActive) return;
+            if (IsLocked) return;
 
-            isTracked = !isTracked;
-            questManager.TrackQuest(quest, isTracked);
-            trackImage.SetActive(isTracked);
-            MUPLogger.Info("Mouse click QuestUI");
+            if (!openDetailsOnHover)
+            {
+                questManager.ShowQuestDetails(quest);
+                return;
+            }
+
+            if (!quest.isCompleted)
+                questManager.TrackQuest(quest, !quest.isTracked);
         }
 
-        public void SetActive(bool active)
+        private void OnQuestCompleted()
         {
-            isActive = active;
-            lockImage.SetActive(!active);
+            questManager.TrackQuest(quest, false);
+            RefreshState();
+        }
+
+        private void RefreshState()
+        {
+            lockImage.SetActive(IsLocked);
+            if (completedImage != null)
+                completedImage.SetActive(quest.isCompleted);
+            trackImage.SetActive(quest.isTracked && !quest.isCompleted);
         }
     }
 }

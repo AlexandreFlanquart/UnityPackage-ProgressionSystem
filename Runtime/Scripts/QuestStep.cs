@@ -14,6 +14,8 @@ namespace MyUnityPackage.ProgressionSystem
         public event Action<int, int> OnProgress;
         public event Action OnCompleted;
 
+        private bool _started;
+
         public QuestStep(List<IQuestObjective> _objectives)
         {
             objectives = _objectives;
@@ -24,18 +26,49 @@ namespace MyUnityPackage.ProgressionSystem
             }
         }
 
+        /// <summary>Starts every objective. Idempotent: objectives are never started twice (no double subscription).</summary>
         public void Start()
         {
+            if (_started)
+                return;
+            _started = true;
             MUPLogger.Info("QuestStep : Start");
             foreach (var objective in objectives)
                 objective.Start();
         }
 
+        /// <summary>Stops every objective. Does nothing if the step is not started.</summary>
         public void Stop()
         {
+            if (!_started)
+                return;
+            _started = false;
             MUPLogger.Info("QuestStep : Stop");
             foreach (var objective in objectives)
                 objective.Stop();
+        }
+
+        /// <summary>
+        /// Restores the progress of each objective silently (a saved quest). Ignored if the objective count
+        /// differs from the save (the quest data changed since).
+        /// </summary>
+        public void Restore(int[] progress)
+        {
+            if (progress == null || progress.Length != objectives.Count)
+            {
+                if (progress != null && progress.Length > 0)
+                    MUPLogger.Warning("QuestStep : saved progress ignored, objective count changed");
+                return;
+            }
+
+            int done = 0;
+            for (int i = 0; i < objectives.Count; i++)
+            {
+                objectives[i].Restore(progress[i]);
+                if (objectives[i].IsCompleted)
+                    done++;
+            }
+            currentProgression = done;
         }
 
         private void OnProgressChange(){

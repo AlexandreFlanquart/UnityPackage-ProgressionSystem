@@ -1,3 +1,52 @@
+## [1.0.1] - 2026-11-30
+### Changed
+- Screens now follow the Toolkit convention: they derive from `UI_Base` (shown with `Show()` / `Hide()`), one `UI_<Name>` prefab each with `BG - Image` and `SafeArea`. Renamed classes (scripts keep their GUID, so scene references survive; code citing the old names must be updated):
+  - `ExtendedQuestUI` -> `UI_QuestDetails`
+  - `NotifierQuestUI` -> `UI_QuestNotifier` (`SetupAndShow` -> `ShowQuestUnlocked`)
+  - `TrackedQuestUI` -> `UI_QuestTracker`
+  - `LevelUpPopupUI` -> `UI_LevelUpPopup`
+  - `QuestManager.ShowExtendedQuestUI` / `HideExtendedQuestUI` -> `ShowQuestDetails` / `HideQuestDetails` (the old methods stay as `[Obsolete]` aliases)
+- The quest list is now a screen, `UI_QuestList` (tabs included): `QuestManager.questsContainer` is optional and defaults to its cards container.
+- Each screen has a `sortingOrder` field applied at start, so it draws and receives clicks above lower screens once nested under `@UI`.
+- All UI objects follow the `Role - Type` naming; prefabs are designed for the `@UI` canvas scaler (reference 800x600).
+- `RewardSO.AmountLabel` is no longer virtual: set the `amountFormat` field, or override `DefaultAmountFormat` in a reward type.
+
+### Added
+- Quest state for saving: `Quest.GetState` / `LoadState`, `QuestManager.GetState` / `LoadState` (`QuestState`, `QuestsState`), `IQuestObjective.Restore` (default no-op, implemented by `ObjectiveBase`). Loading announces nothing and grants nothing.
+- `schemaVersion` in `ProgressionState` and `QuestsState`.
+- `QuestManager.quests`: assignable list of quests (Resources folder kept as fallback when empty).
+- `LevelManager.PendingClaimCount` and `OnPendingClaimsChanged`; optional claim badge on `LevelBarUI`.
+- `UI_LevelUpPopup` closes by itself after `autoHideDelay` (3 s by default) when there is nothing to claim.
+- Optional I2 Localization (`I2LOC_PRESENT`) through `ProgressionText` for the texts built by the code.
+- Level system: `LevelProgressionSO`, `LevelProgression`, `LevelManager` (Auto / Claim reward modes, `GetState` / `LoadState`; no persistence in the package)
+- Reward system: `RewardSO`, `XpRewardSO`; quest rewards (`QuestDataSO.rewards`) granted at quest completion
+- UI: `LevelBarUI`, `UI_LevelUpPopup`, optional `LevelTrackUI` / `LevelNodeUI`, `RewardItemUI`, `UI_QuestList`
+- Quest UI: completed state on `QuestUI`, details with Track / Close buttons, progress bars, rewards on quest cards, `Quest.OnTrackChanged`, `QuestManager.OnQuestStateChanged`, dark theme prefabs
+- `QuestUI.openDetailsOnHover` (off by default): a tap opens the details, hover is desktop-only
+- The tracker shows the live objectives of the current step; the notifier announces step completed and quest completed (with rewards), with a fade animation
+- EditMode tests for `LevelProgression`, `Quest`, `QuestStep`, quest state, quest data validation, texts and reward labels
+- Sample scenes `SampleScene` (quests) and `LevelSample` (levels, rewards and quests), following the scene hierarchy convention (`///DEV/Managers`, screens under `@UI`)
+- `CLAUDE.md` of the package
+- All UI texts and sample content are in French
+
+### Fixed
+- `QuestManager.Init` created every runtime quest twice
+- Removed an editor-only `using` (Plastic SCM) in `UI_QuestDetails` and `UI_QuestTracker` that broke player builds
+- `QuestStep.Stop()` was never called: finished steps kept listening to game events
+- `ExtendedQuestUI.Setup` threw on a completed quest
+- `ObjectiveUI`, `UI_QuestTracker` and `QuestUI` never unsubscribed from their events
+- Duplicate `ObjectiveTemplate (1)` / `RewardTemplate (2)` removed from the `UI_QuestDetails` prefab
+- Activating an already active quest counted every progress twice (objectives subscribed twice); `QuestStep.Start/Stop` and `Quest.Active` are now idempotent
+- Activating a completed quest threw `ArgumentOutOfRangeException`; it is now ignored
+- `Quest.Active(false)` did not stop the objectives of the current step
+- Quests without step, steps without objective, empty or duplicate ids: `QuestDataSO.IsValid` / `QuestStepDataSO.IsValid`, editor warnings in `OnValidate`, invalid quests ignored with an error by `QuestManager.Init`
+- `QuestManager` no longer throws when the tracker or details UI is missing, or when `questsContainer` has no template
+- `UI_QuestNotifier` and `UI_LevelUpPopup` stayed blocked after being disabled while displaying (queued notifications and level-ups are now shown when they come back)
+- `QuestManager.ActivateQuest` threw on an unknown quest id
+- Quest details panel: the Track and Close buttons did not react (its `CanvasGroup` blocked raycasts), and it reappeared when the quest list was reopened
+- Quest list panel is now a modal canvas (own sorting order): clicks no longer go through it to the HUD buttons behind
+- Only one quest can be tracked at a time (the previous one used to stay flagged as tracked)
+
 ## [1.0.0] - 2025-11-07
 ### Added
 - Quest Manager
@@ -9,3 +58,4 @@
 - Sample Scene
 
 [1.0.0]: https://github.com/AlexandreFlanquart/UnityPackage-ProgressionSystem/releases/tag/v1.0.0
+[1.0.1]: https://github.com/AlexandreFlanquart/UnityPackage-ProgressionSystem/releases/tag/v1.0.1

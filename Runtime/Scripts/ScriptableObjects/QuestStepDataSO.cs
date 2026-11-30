@@ -7,7 +7,26 @@ namespace MyUnityPackage.ProgressionSystem
     public class QuestStepDataSO : ScriptableObject
     {
         [SerializeField] private List<ObjectiveDataSO> objectives;
-        
+
+        /// <summary>A step needs at least one objective, and none of them may be empty.</summary>
+        public bool IsValid(out string error)
+        {
+            error = null;
+            if (objectives == null || objectives.Count == 0)
+                error = "step '" + name + "' has no objective";
+            else if (objectives.Contains(null))
+                error = "step '" + name + "' has an empty objective slot";
+            return error == null;
+        }
+
+#if UNITY_EDITOR
+        private void OnValidate()
+        {
+            if (!IsValid(out string error))
+                MyUnityPackage.Toolkit.MUPLogger.Warning("QuestStepDataSO : " + error, this);
+        }
+#endif
+
         public QuestStep CreateRuntimeStep()
         {
             var runtimeObjectives = new List<IQuestObjective>();

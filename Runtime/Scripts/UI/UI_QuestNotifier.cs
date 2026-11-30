@@ -1,0 +1,193 @@
+using System.Collections;
+using System.Collections.Generic;
+using MyUnityPackage.Toolkit;
+using TMPro;
+using UnityEngine;
+
+namespace MyUnityPackage.ProgressionSystem
+{
+    /// <summary>
+    /// Queued banner announcing a quest event: quest unlocked, step completed, quest completed (with its rewards).
+    /// </summary>
+    public class UI_QuestNotifier : UI_Base
+    {
+        private readonly struct Notification
+        {
+            public Notification(string header, string title, string description, IReadOnlyList<RewardSO> rewards)
+            {
+                Header = header;
+                Title = title;
+                Description = description;
+                Rewards = rewards;
+            }
+
+            public string Header { get; }
+            public string Title { get; }
+            public string Description { get; }
+            public IReadOnlyList<RewardSO> Rewards { get; }
+        }
+
+        [Tooltip("The banner (child of the safe area): its height follows the rewards row.")]
+        [SerializeField] private RectTransform banner;
+        [SerializeField] private TextMeshProUGUI titleText;
+        [SerializeField] private TextMeshProUGUI descriptionText;
+        [Tooltip("Optional. Banner title, changes with the event.")]
+        [SerializeField] private TextMeshProUGUI headerText;
+
+        [Header("Events")]
+        [SerializeField] private string unlockedHeader = "Nouvelle quête !";
+        [SerializeField] private bool notifyStepCompleted = true;
+        [SerializeField] private string stepCompletedHeader = "Étape terminée !";
+        [Tooltip("{0} = steps done, {1} = total steps.")]
+        [SerializeField] private string stepCompletedFormat = "Étape {0} sur {1} accomplie";
+        [SerializeField] private bool notifyQuestCompleted = true;
+        [SerializeField] private string completedHeader = "Quête terminée !";
+
+        [Header("Rewards (optional)")]
+        [SerializeField] private GameObject rewardTemplate;
+        [SerializeField] private Transform rewardsContainer;
+        [Tooltip("Banner height without / with the rewards row.")]
+        [SerializeField] private float heightWithoutRewards = 110f;
+        [SerializeField] private float heightWithRewards = 150f;
+
+        [Header("Timing")]
+        [SerializeField] private float hideAfterDelay = 3f;
+        [SerializeField] private float timeBetweenQueue = 0.5f;
+        [Tooltip("Optional. Fade + scale of the banner when it appears and disappears.")]
+        [SerializeField] private CanvasGroup canvasGroup;
+        [SerializeField, Min(0.01f)] private float animationDuration = 0.25f;
+
+        [Tooltip("Sorting order of the screen once nested under @UI: it then draws and receives clicks above lower screens (above the list and the details).")]
+        [SerializeField] private int sortingOrder = 7;
+
+        private readonly Queue<Notification> _queue = new Queue<Notification>();
+        private bool _isRunning;
+
+        protected override void Awake()
+        {
+            base.Awake();
+            GetComponent<Canvas>().overrideSorting = true;
+            GetComponent<Canvas>().sortingOrder = sortingOrder;
+            ServiceLocator.AddService<UI_QuestNotifier>(gameObject, replaceExisting: true);
+        }
+
+        private void OnEnable()
+        {
+            TryRun();
+        }
+
+        private void OnDisable()
+        {
+            // The coroutine stops with the object: allow it to restart (queued notifications are kept).
+            _isRunning = false;
+        }
+
+        private void OnDestroy()
+        {
+            ServiceLocator.RemoveService<UI_QuestNotifier>(this);
+        }
+
+        /// <summary>Announces that a quest was unlocked.</summary>
+        public void ShowQuestUnlocked(Quest quest)
+        {
+            Enqueue(unlockedHeader, quest.title, quest.description, null);
+        }
+
+        /// <summary>Announces a completed step (not the last one).</summary>
+        public void ShowStepCompleted(Quest quest)
+        {
+            if (!notifyStepCompleted)
+                return;
+            Enqueue(stepCompletedHeader, quest.title,
+                ProgressionText.Format(stepCompletedFormat, quest.currentProgression, quest.maxProgression), null);
+        }
+
+        /// <summary>Announces a completed quest and its rewards.</summary>
+        public void ShowQuestCompleted(Quest quest)
+        {
+            if (!notifyQuestCompleted)
+                return;
+            Enqueue(completedHeader, quest.title, quest.description, quest.rewards);
+        }
+
+        /// <summary>Hides the banner and drops the pending notifications.</summary>
+        public override void Hide()
+        {
+            StopAllCoroutines();
+            _queue.Clear();
+            _isRunning = false;
+            banner.gameObject.SetActive(false);
+            base.Hide();
+        }
+
+        private void Enqueue(string header, string title, string description, IReadOnlyList<RewardSO> rewards)
+        {
+            MUPLogger.Info("UI_QuestNotifier - " + header + " " + title);
+            _queue.Enqueue(new Notification(header, title, description, rewards));
+            TryRun();
+        }
+
+        // Does nothing while already running, when the queue is empty, or when the object is disabled
+        // (the queue is then served as soon as it is enabled).
+        private void TryRun()
+        {
+            if (_isRunning || _queue.Count == 0 || !isActiveAndEnabled)
+                return;
+
+            _isRunning = true;
+            StartCoroutine(Run());
+        }
+
+        private IEnumerator Run()
+        {
+            Show();
+            while (_queue.Count > 0)
+            {
+                Display(_queue.Dequeue());
+                yield return Animate(true);
+                yield return new WaitForSecondsRealtime(hideAfterDelay);
+                yield return Animate(false);
+                banner.gameObject.SetActive(false);
+                yield return new WaitForSecondsRealtime(timeBetweenQueue);
+            }
+
+            _isRunning = false;
+            base.Hide();
+        }
+
+        private void Display(Notification notification)
+        {
+            if (headerText != null)
+                headerText.text = ProgressionText.Localize(notification.Header);
+            titleText.text = ProgressionText.Localize(notification.Title);
+            descriptionText.text = ProgressionText.Localize(notification.Description);
+
+            bool hasRewards = notification.Rewards != null && notification.Rewards.Count > 0
+                && rewardTemplate != null && rewardsContainer != null;
+            if (rewardsContainer != null)
+                rewardsContainer.gameObject.SetActive(hasRewards);
+            if (hasRewards)
+                RewardItemUI.Populate(rewardTemplate, rewardsContainer, notification.Rewards);
+            banner.sizeDelta = new Vector2(banner.sizeDelta.x, hasRewards ? heightWithRewards : heightWithoutRewards);
+
+            banner.gameObject.SetActive(true);
+        }
+
+        private IEnumerator Animate(bool entering)
+        {
+            if (canvasGroup == null)
+                yield break;
+
+            float t = 0f;
+            while (t < 1f)
+            {
+                t += Time.unscaledDeltaTime / animationDuration;
+                float k = Mathf.Clamp01(t);
+                float v = entering ? k : 1f - k;
+                canvasGroup.alpha = v;
+                banner.localScale = Vector3.one * Mathf.Lerp(0.9f, 1f, v);
+                yield return null;
+            }
+        }
+    }
+}

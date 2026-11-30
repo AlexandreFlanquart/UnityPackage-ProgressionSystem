@@ -12,6 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: b97c9b606bd84514197e6ba0856a37e6, type: 3}
   m_Name: CoinObjectiveSO
   m_EditorClassIdentifier: 
-  title: CoinTtile
-  description: Coin description
+  title: "Pi\xE8ces"
+  description: "Ramasser des pi\xE8ces"
   countRequired: 2

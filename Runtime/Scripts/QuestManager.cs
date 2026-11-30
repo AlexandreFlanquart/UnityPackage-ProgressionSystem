@@ -1,60 +1,134 @@
-﻿using MyUnityPackage.Toolkit;
+﻿using System.Collections.Generic;
+using MyUnityPackage.Toolkit;
 using UnityEngine;
-using System.Collections.Generic;
-
 
 namespace MyUnityPackage.ProgressionSystem
 {
+    /// <summary>
+    /// Loads the quests, creates their cards, activates them, grants their rewards and drives the quest screens
+    /// (<see cref="UI_QuestList"/>, <see cref="UI_QuestDetails"/>, <see cref="UI_QuestNotifier"/>,
+    /// <see cref="UI_QuestTracker"/>, all optional). It persists nothing: use <see cref="GetState"/> / <see cref="LoadState"/>.
+    /// </summary>
     public class QuestManager : MonoBehaviour
     {
+        private const string ResourcesFolder = "Quest/QuestSO";
+
+        [Tooltip("Quests to load. Empty: every QuestDataSO of Resources/" + ResourcesFolder + " is loaded.")]
+        [SerializeField] private QuestDataSO[] quests;
+        [Tooltip("Optional. Container of the quest cards (first child = card template). Default: the one of UI_QuestList.")]
         [SerializeField] private Transform questsContainer;
 
-        private Dictionary<string, Quest> questDataDict = new Dictionary<string, Quest>();
-        private Transform questTemplate;
+        private readonly Dictionary<string, Quest> _questDataDict = new Dictionary<string, Quest>();
+        private Transform _questTemplate;
 
-        private NotifierQuestUI notifierQuestUI;
-        private ExtendedQuestUI extentedUI;
-        private TrackedQuestUI trackedQuestUI;
+        private UI_QuestNotifier _notifierQuestUI;
+        private UI_QuestDetails _detailsUI;
+        private UI_QuestTracker _trackerUI;
+        private Quest _trackedQuest;
+        private bool _loading;
 
-        void Awake()
+        /// <summary>Raised when a quest is started or completed, or when the quests were just loaded.</summary>
+        public event System.Action OnQuestStateChanged;
+
+        private void Awake()
         {
             ServiceLocator.AddService<QuestManager>(gameObject);
         }
 
+        private void OnDestroy()
+        {
+            ServiceLocator.RemoveService<QuestManager>(this);
+        }
+
+        /// <summary>Loads the quests and creates their cards. Call it once, when the scene is ready.</summary>
         public void Init()
         {
-            notifierQuestUI = ServiceLocator.GetService<NotifierQuestUI>();
-            extentedUI = ServiceLocator.GetService<ExtendedQuestUI>();
-            trackedQuestUI = ServiceLocator.GetService<TrackedQuestUI>();
+            _notifierQuestUI = ServiceLocator.GetService<UI_QuestNotifier>();
+            _detailsUI = ServiceLocator.GetService<UI_QuestDetails>();
+            _trackerUI = ServiceLocator.GetService<UI_QuestTracker>();
 
-            questTemplate = questsContainer.transform.GetChild(0);
-
-            // Load all ScriptableObjects of type QuestDataSO from Resources folder
-            var questDatas = Resources.LoadAll<QuestDataSO>("Quest/QuestSO");
-            MUPLogger.Info(questDatas.Length + " QuestDataSO loaded");
+            var list = ServiceLocator.GetService<UI_QuestList>();
+            Transform container = questsContainer != null ? questsContainer : (list != null ? list.CardsContainer : null);
+            if (container == null || container.childCount == 0)
+            {
+                MUPLogger.Error("QuestManager : no quest container, add a UI_QuestList or set questsContainer (first child = card template)", this);
+                return;
+            }
+            _questTemplate = container.GetChild(0);
 
             // Fill the dictionary
-            Quest questTemp = null;
-            foreach (var data in questDatas)
+            foreach (var data in GetQuestAssets())
             {
-                questTemp = data.CreateRuntimeQuest();
-                if (!questDataDict.ContainsKey(questTemp.id))
+                if (data == null)
                 {
-                    questTemp = data.CreateRuntimeQuest();
-                    questDataDict.Add(questTemp.id, questTemp);
-                    MUPLogger.Info(questTemp.id + " loaded");
-
-                    // Instatiate the questUI
-                    Transform questTransform = Instantiate(questTemplate, questsContainer);
-                    questTransform.gameObject.SetActive(true);
-                    questTransform.gameObject.GetComponent<QuestUI>().Setup(questTemp);
+                    MUPLogger.Warning("QuestManager : an empty slot of the quests list was ignored", this);
+                    continue;
                 }
+
+                if (!data.IsValid(out string error))
+                {
+                    MUPLogger.Error("QuestManager : '" + data.name + "' ignored, " + error, data);
+                    continue;
+                }
+
+                Quest quest = data.CreateRuntimeQuest();
+                if (_questDataDict.ContainsKey(quest.id))
+                {
+                    MUPLogger.Warning("QuestManager : duplicate quest id '" + quest.id + "' in '" + data.name + "', ignored", data);
+                    continue;
+                }
+
+                _questDataDict.Add(quest.id, quest);
+                quest.OnStarted += () => OnQuestStateChanged?.Invoke();
+                quest.OnProgressionChanged += () => NotifyStepCompleted(quest);
+                quest.OnCompleted += () =>
+                {
+                    GrantRewards(quest);
+                    if (_notifierQuestUI != null)
+                        _notifierQuestUI.ShowQuestCompleted(quest);
+                    OnQuestStateChanged?.Invoke();
+                };
+                MUPLogger.Info(quest.id + " loaded");
+
+                // Instantiate the quest card
+                Transform card = Instantiate(_questTemplate, container);
+                card.gameObject.SetActive(true);
+                card.GetComponent<QuestUI>().Setup(quest);
+            }
+
+            OnQuestStateChanged?.Invoke();
+        }
+
+        private IEnumerable<QuestDataSO> GetQuestAssets()
+        {
+            if (quests != null && quests.Length > 0)
+                return quests;
+
+            var fromResources = Resources.LoadAll<QuestDataSO>(ResourcesFolder);
+            MUPLogger.Info(fromResources.Length + " QuestDataSO loaded from Resources/" + ResourcesFolder);
+            return fromResources;
+        }
+
+        private void NotifyStepCompleted(Quest quest)
+        {
+            // The last step is announced as a completed quest instead; a loaded save announces nothing.
+            if (!_loading && !quest.isCompleted && _notifierQuestUI != null)
+                _notifierQuestUI.ShowStepCompleted(quest);
+        }
+
+        private void GrantRewards(Quest quest)
+        {
+            MUPLogger.Info("Quest " + quest.id + " rewards : " + quest.rewards.Count);
+            foreach (var reward in quest.rewards)
+            {
+                if (reward != null)
+                    reward.Grant();
             }
         }
 
         public Quest GetQuestDataByID(string questID)
         {
-            if (!questDataDict.TryGetValue(questID, out var quest))
+            if (!_questDataDict.TryGetValue(questID, out var quest))
             {
                 MUPLogger.Error("quest : " + questID + " not found");
                 return null;
@@ -62,47 +136,120 @@ namespace MyUnityPackage.ProgressionSystem
             return quest;
         }
 
+        /// <summary>Starts a quest and announces it. Does nothing if it is already active or completed.</summary>
         public void ActivateQuest(string questID)
         {
             var quest = GetQuestDataByID(questID);
-            if (quest != null)
+            if (quest == null)
+                return;
+
+            if (quest.isCompleted || quest.isActive)
             {
-                quest.Active(true);
+                MUPLogger.Info("QuestManager : '" + questID + "' is already " + (quest.isCompleted ? "completed" : "active"));
+                return;
             }
-            else
-            {
-                Debug.LogWarning($"Quest with id {questID} not found.");
-            }
-            notifierQuestUI.SetupAndShow(quest);
+
+            quest.Active(true);
+            if (_notifierQuestUI != null)
+                _notifierQuestUI.ShowQuestUnlocked(quest);
         }
 
+        /// <summary>Tracks a quest in the tracker screen (only one tracked quest at a time) or stops tracking it.</summary>
         public void TrackQuest(Quest quest, bool track = true)
         {
             if (quest == null) return;
 
-            quest.Track(track);
             if (!track)
             {
-                trackedQuestUI.Hide();
+                quest.Track(false);
+                if (_trackedQuest == quest)
+                {
+                    _trackedQuest = null;
+                    if (_trackerUI != null)
+                        _trackerUI.Hide();
+                }
                 return;
             }
 
+            if (_trackedQuest != null && _trackedQuest != quest)
+                _trackedQuest.Track(false);
+
+            _trackedQuest = quest;
+            quest.Track(true);
             MUPLogger.Info("Tracking quest: " + quest.id);
-        
-            trackedQuestUI.Setup(quest);
-            trackedQuestUI.Show();
+
+            if (_trackerUI != null)
+            {
+                _trackerUI.Setup(quest);
+                _trackerUI.Show();
+            }
         }
 
-        public void ShowExtendedQuestUI(Quest quest)
+        /// <summary>Opens the details screen of a quest.</summary>
+        public void ShowQuestDetails(Quest quest)
         {
-            extentedUI.Setup(quest);
-            extentedUI.Show();
+            if (_detailsUI == null)
+                return;
+            _detailsUI.Setup(quest);
+            _detailsUI.Show();
         }
 
-        public void HideExtendedQuestUI()
+        public void HideQuestDetails()
         {
-            extentedUI.Hide();
+            if (_detailsUI != null)
+                _detailsUI.Hide();
         }
 
+        [System.Obsolete("Use ShowQuestDetails.")]
+        public void ShowExtendedQuestUI(Quest quest) => ShowQuestDetails(quest);
+
+        [System.Obsolete("Use HideQuestDetails.")]
+        public void HideExtendedQuestUI() => HideQuestDetails();
+
+        /// <summary>Snapshot of every quest and of the tracked quest, to save with your own backend.</summary>
+        public QuestsState GetState()
+        {
+            var state = new QuestsState { quests = new QuestState[_questDataDict.Count] };
+            int i = 0;
+            foreach (var quest in _questDataDict.Values)
+                state.quests[i++] = quest.GetState();
+            state.trackedQuestId = _trackedQuest != null ? _trackedQuest.id : null;
+            return state;
+        }
+
+        /// <summary>
+        /// Restores a snapshot taken by <see cref="GetState"/>, after <see cref="Init"/>. Nothing is granted or announced.
+        /// Quests missing from the snapshot stay as they are.
+        /// </summary>
+        public void LoadState(QuestsState state)
+        {
+            if (state == null || state.quests == null)
+                return;
+
+            _loading = true;
+            try
+            {
+                foreach (var questState in state.quests)
+                {
+                    if (questState == null)
+                        continue;
+                    if (_questDataDict.TryGetValue(questState.id, out var quest))
+                        quest.LoadState(questState);
+                    else
+                        MUPLogger.Warning("QuestManager : saved quest '" + questState.id + "' no longer exists, ignored", this);
+                }
+            }
+            finally
+            {
+                _loading = false;
+            }
+
+            if (!string.IsNullOrEmpty(state.trackedQuestId) && _questDataDict.TryGetValue(state.trackedQuestId, out var tracked) && !tracked.isCompleted)
+                TrackQuest(tracked, true);
+            else if (_trackedQuest != null)
+                TrackQuest(_trackedQuest, false);
+
+            OnQuestStateChanged?.Invoke();
+        }
     }
 }

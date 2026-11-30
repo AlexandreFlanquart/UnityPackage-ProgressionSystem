@@ -1,0 +1,209 @@
+using System;
+using System.Collections.Generic;
+using MyUnityPackage.Toolkit;
+using UnityEngine;
+
+namespace MyUnityPackage.ProgressionSystem
+{
+    public enum RewardClaimMode
+    {
+        /// <summary>Level rewards are granted as soon as the level is reached.</summary>
+        Auto,
+        /// <summary>Level rewards wait for <see cref="LevelManager.Claim"/>.</summary>
+        Claim
+    }
+
+    /// <summary>
+    /// Owns the player level/XP and distributes level rewards. It does not persist anything:
+    /// use <see cref="GetState"/> / <see cref="LoadState"/> to save it with your own backend.
+    /// Registered in the <see cref="ServiceLocator"/>.
+    /// </summary>
+    public class LevelManager : MonoBehaviour
+    {
+        [Tooltip("Levels, XP table and rewards.")]
+        [SerializeField] private LevelProgressionSO progression;
+        [Tooltip("Auto: rewards are given at level up. Claim: the player claims them.")]
+        [SerializeField] private RewardClaimMode claimMode = RewardClaimMode.Claim;
+
+        private LevelProgression _model;
+        private readonly Queue<int> _xpQueue = new Queue<int>();
+        private bool _processingXp;
+
+        /// <summary>Raised after XP changed (xpInLevel, xpToNextLevel).</summary>
+        public event Action<int, int> OnXpChanged;
+        /// <summary>Raised once per level reached, in order.</summary>
+        public event Action<int> OnLevelUp;
+        /// <summary>Raised when the rewards of a level have been granted.</summary>
+        public event Action<int> OnLevelClaimed;
+        /// <summary>Raised with the number of levels waiting to be claimed whenever it may have changed.</summary>
+        public event Action<int> OnPendingClaimsChanged;
+        /// <summary>Raised when the whole state was replaced (load, reset): UIs must refresh fully.</summary>
+        public event Action OnStateLoaded;
+
+        public RewardClaimMode ClaimMode => claimMode;
+        public int Level => _model.Level;
+        public int MaxLevel => _model.MaxLevel;
+        public int XpInLevel => _model.XpInLevel;
+        public int XpToNextLevel => _model.XpToNextLevel;
+        public int TotalXp => _model.TotalXp;
+        public bool IsMaxLevel => _model.IsMaxLevel;
+        public float Progress01 => _model.Progress01;
+
+        private void Awake()
+        {
+            ServiceLocator.AddService<LevelManager>(gameObject);
+
+            if (progression == null)
+            {
+                MUPLogger.Error("LevelManager : no LevelProgressionSO assigned", this);
+                _model = new LevelProgression(Array.Empty<int>());
+                return;
+            }
+
+            _model = new LevelProgression(progression.BuildXpTable());
+            MUPLogger.Info($"LevelManager initialized : level {_model.Level}/{_model.MaxLevel}, xp {_model.TotalXp}");
+        }
+
+        private void Start()
+        {
+            // Done in Start so that every Awake (wallet, services...) already ran before rewards are granted.
+            if (claimMode == RewardClaimMode.Auto)
+                ClaimAll();
+        }
+
+        private void OnDestroy()
+        {
+            ServiceLocator.RemoveService<LevelManager>(this);
+        }
+
+        /// <summary>Rewards of a level (1-based).</summary>
+        public IReadOnlyList<RewardSO> GetRewards(int level)
+        {
+            return progression != null ? progression.GetRewards(level) : Array.Empty<RewardSO>();
+        }
+
+        /// <summary>Number of reached levels whose rewards are still to be claimed (always 0 in Auto mode).</summary>
+        public int PendingClaimCount
+        {
+            get
+            {
+                int count = 0;
+                for (int level = 1; level <= _model.Level; level++)
+                {
+                    if (IsClaimable(level))
+                        count++;
+                }
+                return count;
+            }
+        }
+
+        public bool IsClaimed(int level) => _model.IsClaimed(level);
+
+        /// <summary>True if the level is reached, has rewards and they were not claimed yet.</summary>
+        public bool IsClaimable(int level)
+        {
+            return _model.IsReached(level) && !_model.IsClaimed(level) && GetRewards(level).Count > 0;
+        }
+
+        /// <summary>Adds XP. Calls made while XP is being processed (e.g. an XP reward) are queued to keep events ordered.</summary>
+        public void AddXp(int amount)
+        {
+            if (amount <= 0)
+                return;
+
+            _xpQueue.Enqueue(amount);
+            if (_processingXp)
+                return;
+
+            _processingXp = true;
+            try
+            {
+                while (_xpQueue.Count > 0)
+                    ApplyXp(_xpQueue.Dequeue());
+            }
+            finally
+            {
+                _processingXp = false;
+            }
+        }
+
+        /// <summary>Grants the rewards of a level. Returns false if nothing to claim.</summary>
+        public bool Claim(int level)
+        {
+            if (!IsClaimable(level))
+                return false;
+
+            // Marked first: a reward granting XP must not be able to claim this level again.
+            _model.MarkClaimed(level);
+            foreach (var reward in GetRewards(level))
+            {
+                if (reward != null)
+                    reward.Grant();
+            }
+
+            MUPLogger.Info("LevelManager : level " + level + " claimed");
+            OnLevelClaimed?.Invoke(level);
+            OnPendingClaimsChanged?.Invoke(PendingClaimCount);
+            return true;
+        }
+
+        /// <summary>Claims every pending level.</summary>
+        public void ClaimAll()
+        {
+            for (int level = 1; level <= _model.Level; level++)
+                Claim(level);
+        }
+
+        /// <summary>Switches Auto/Claim at runtime. Going to Auto claims what is pending.</summary>
+        public void SetClaimMode(RewardClaimMode mode)
+        {
+            claimMode = mode;
+            if (mode == RewardClaimMode.Auto)
+                ClaimAll();
+            OnPendingClaimsChanged?.Invoke(PendingClaimCount);
+            OnStateLoaded?.Invoke();
+        }
+
+        public ProgressionState GetState() => _model.GetState();
+
+        /// <summary>
+        /// Replaces the progression (e.g. loaded from a backend). In Auto mode, levels not marked as claimed
+        /// in the state are claimed right away; in Claim mode nothing is granted.
+        /// </summary>
+        public void LoadState(ProgressionState state)
+        {
+            _model.LoadState(state);
+            if (claimMode == RewardClaimMode.Auto)
+                ClaimAll();
+            OnPendingClaimsChanged?.Invoke(PendingClaimCount);
+            OnStateLoaded?.Invoke();
+        }
+
+        /// <summary>Back to level 1 with no XP and nothing claimed.</summary>
+        public void ResetProgress()
+        {
+            _model.LoadState(null);
+            MUPLogger.Info("LevelManager : progression reset");
+            if (claimMode == RewardClaimMode.Auto)
+                ClaimAll();
+            OnPendingClaimsChanged?.Invoke(PendingClaimCount);
+            OnStateLoaded?.Invoke();
+        }
+
+        private void ApplyXp(int amount)
+        {
+            var reached = _model.AddXp(amount);
+
+            foreach (int level in reached)
+            {
+                MUPLogger.Info("LevelManager : level up -> " + level);
+                if (claimMode == RewardClaimMode.Auto)
+                    Claim(level);
+                OnLevelUp?.Invoke(level);
+            }
+
+            OnXpChanged?.Invoke(_model.XpInLevel, _model.XpToNextLevel);
+            OnPendingClaimsChanged?.Invoke(PendingClaimCount);
+        }
+    }
+}

@@ -10,10 +10,11 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: faacf68ffae54394c863f2426435aa83, type: 3}
-  m_Name: QuestDataSO2 1
+  m_Name: QuestDataSO3
   m_EditorClassIdentifier: 
   id: Quest3
-  title: both objective quest title PART2
-  description: Same as quest2
+  title: "Chasseur de tr\xE9sors II"
+  description: "La suite : m\xEAme d\xE9fi, une nouvelle fois."
   steps:
   - {fileID: 11400000, guid: e42bf78d28e1e6d41b37c0729dac525f, type: 2}
+  rewards: []

@@ -1,73 +1,114 @@
-# Progression System (Quêtes)
+# Progression System (Quêtes, niveaux et récompenses)
 
 ## Présentation
-Ce module permet de créer, configurer et gérer des quêtes complexes dans Unity, avec une structure flexible basée sur des ScriptableObjects et des classes runtime.
+
+Système de progression pour les jeux Unity : **quêtes** (étapes, objectifs, récompenses), **niveaux** avec XP, et **récompenses** communes aux deux. Tout est piloté par des ScriptableObjects et des prefabs réglables dans l'inspecteur. Le package **ne sauvegarde rien** : il expose son état (`GetState` / `LoadState`) pour le package de sauvegarde ou le backend du jeu.
 
 ---
 
-## Structure principale
+## Prérequis
 
-- **QuestDataSO** : ScriptableObject décrivant une quête (id, titre, description, étapes).
-- **QuestStepDataSO** : ScriptableObject pour une étape de quête, contenant une liste d'objectifs.
-- **ObjectiveDataSO** : ScriptableObject abstrait pour chaque objectif (à spécialiser selon vos besoins).
-- **QuestManager** : MonoBehaviour qui charge les quêtes depuis Resources, instancie l'UI et gère l'activation.
-- **Quest** : Classe runtime représentant une quête, progression, événements.
-- **QuestStep** : Classe runtime pour une étape, progression, événements.
+- **Toolkit** (`com.myunitypackage.toolkit` : `ServiceLocator`, `MUPLogger`, `UI_Base`) et **TextMeshProUGUI** (`com.unity.ugui`) installés dans le projet. Ils ne sont pas déclarés dans `package.json` (UPM n'accepte pas les dépendances par URL git).
+- **I2 Localization** : optionnel (voir « Localisation »).
 
 ---
 
-## Fonctionnement
+## Architecture
+
+| Élément | Rôle |
+|---|---|
+| `RewardSO` (+ `XpRewardSO`) | Une récompense. Un jeu dérive `RewardSO` pour ses propres types (monnaie, objet…). |
+| `QuestDataSO`, `QuestStepDataSO`, `ObjectiveDataSO` | Données des quêtes. |
+| `Quest`, `QuestStep`, `ObjectiveBase` | Logique runtime, testée en EditMode. |
+| `QuestManager` | Charge les quêtes, les active, donne les récompenses, pilote les écrans. |
+| `LevelProgressionSO`, `LevelProgression`, `LevelManager` | Niveaux, XP et récompenses de niveau. |
+| **Écrans** `UI_QuestList`, `UI_QuestDetails`, `UI_QuestNotifier`, `UI_QuestTracker`, `UI_LevelUpPopup` | Héritent de `UI_Base` : affichés par `Show()` / `Hide()`, un prefab `UI_<Nom>` chacun (Canvas + CanvasGroup + CanvasHelper, `BG - Image`, `SafeArea`). |
+| **Widgets** `QuestUI` (carte), `LevelBarUI`, `LevelTrackUI`, `RewardItemUI`, `ObjectiveUI` | Éléments placés dans le HUD ou dans un écran. |
+
+Les écrans se retrouvent par le `ServiceLocator` ; chacun est facultatif (`QuestManager` ignore un écran absent).
+
+---
+
+## Quêtes
 
 1. **Créer une quête**
-   - Créez un asset `QuestDataSO` dans `Assets/Resources/Quest/QuestSO`.
-   - Ajoutez des étapes via des assets `QuestStepDataSO`.
-   - Ajoutez des objectifs à chaque étape.
-   
-   Pour ajouter de nouveaux types d'objectifs, dérivez `ObjectiveDataSO` et implémentez `IQuestObjective`
-2. **Ajouter le QuestManager**
-   - Placez un `QuestManager` dans votre scène, il charge tous les assets `QuestDataSO` au démarrage..
-   - Associez-lui le container UI pour les quêtes.
-    Pour chaque quête, il crée une instance runtime (`Quest`) et l'ajoute à son dictionnaire..
-
-3. **Activer une quête**
-   - Appelez `QuestManager.ActivateQuest("Quest1")` pour démarrer la quête d'id "Quest1".
-
+   - Un asset `QuestDataSO` avec un **identifiant unique**, des étapes (`QuestStepDataSO`, au moins un objectif chacune) et des récompenses (`RewardSO`, données automatiquement à la fin de la quête).
+   - Nouveaux types d'objectifs : dérivez `ObjectiveDataSO` (données) et `ObjectiveBase` (runtime : `Start` s'abonne aux événements du jeu, `Stop` s'en désabonne).
+   - Une quête invalide (identifiant vide ou en double, aucune étape, étape sans objectif) est **ignorée au chargement** avec un message dans la console ; l'inspecteur affiche un avertissement dès l'édition.
+2. **Mettre en place**
+   - Placez les prefabs `UI_QuestList`, `UI_QuestDetails`, `UI_QuestNotifier`, `UI_QuestTracker` sous `@UI`.
+   - Placez un `QuestManager` (dans `Managers`) et renseignez sa liste `quests` : les `QuestDataSO` à charger. Si elle est vide, tous les `QuestDataSO` de `Resources/Quest/QuestSO` sont chargés.
+   - **Appelez `QuestManager.Init()`** quand la scène est prête (par exemple dans le `Start` de votre jeu) : il crée une instance runtime (`Quest`) et une carte d'UI par quête.
+   - Ouvrez la liste avec `UI_QuestList.Show()` (par exemple depuis un bouton du HUD).
+3. **Activer**
+   - `QuestManager.ActivateQuest("Quest1")` démarre et annonce la quête. Sans effet si elle est déjà active ou terminée.
+   - `Quest.Active(false)` met une quête en pause (ses objectifs cessent de compter).
 4. **Progression**
-   - Chaque `Quest` contient une liste de `QuestStep`.
-   - Chaque `QuestStep` contient une liste d'objectifs runtime (`IQuestObjective`).
-   - Les étapes et objectifs notifient leur progression via des events (`OnProgress`, `OnCompleted`).
-   - Quand tous les objectifs d'une étape sont terminés, la quête passe à l'étape suivante.
-   - Quand toutes les étapes sont terminées, la quête est complétée.
+   - Quand tous les objectifs d'une étape sont terminés, l'étape est arrêtée et la quête passe à la suivante. À la dernière, la quête est complétée et ses récompenses sont données.
+   - Événements : `Quest.OnProgressionChanged`, `OnCompleted`, `OnStarted`, `OnTrackChanged` ; `QuestManager.OnQuestStateChanged`.
 
-5. **UI**
+### Écrans de quêtes
 
-   5.1. **Notifieur de quêtes**
-   
-   Permet qu'a chaque fois qu'une nouvelle quetes est activé de notifié le joueur via l'UI.
+- **`UI_QuestList`** : une carte par quête, en trois états (verrouillée, en cours, terminée), avec progression et récompenses, et les onglets **En cours / Terminées** (l'onglet sélectionné est le bouton non interactable : réglez sa couleur *Disabled*). Fermer la liste ferme aussi le détail.
+- **`UI_QuestDetails`** : titre, description, objectifs de l'étape en cours, récompenses, boutons **Suivre / Ne plus suivre** et **Fermer**. Se met à jour quand la quête progresse. Par défaut un tap sur une carte l'ouvre ; cochez `openDetailsOnHover` sur `QuestUI` pour le comportement bureau (survol = détail, clic = suivre).
+- **`UI_QuestTracker`** : la quête suivie (une seule à la fois) avec ses objectifs en direct.
+- **`UI_QuestNotifier`** : bannière en file d'attente pour une quête débloquée, une étape terminée (`notifyStepCompleted`) ou une quête terminée avec ses récompenses (`notifyQuestCompleted`), avec animation.
+- Barres de progression : `QuestUI`, `UI_QuestDetails` et `ObjectiveUI` ont un champ `progressFill` (Image de type Filled). Utilisez le sprite `Runtime/Sprites/ProgressFill.png` (un sprite à coins arrondis se déforme en mode Filled).
 
-   Utilisation:
-   - Créer un objet qui contiendra le script `NotifierQuestUI` sur lui.
-   - Créer un fils `Content`.
-   - Créer deux fils à `Content` qui seront des `Text` qui seront le titre et la description de la quêtes.
-   - Glissez dans le script `NotifierQuestUI` les élements correspondant.
+### Ordre d'affichage
 
-   5.2. **Traqueur de quêtes**
+Chaque écran a un champ `sortingOrder` appliqué au démarrage : une fois sous `@UI`, il se dessine et reçoit les clics au-dessus du HUD (tracker 3 < liste 5 < détail 6 < notification 7 < popup de niveau 10). Les prefabs ont un `CanvasScaler` de référence 800×600 (celui de `@UI` des samples) ; sous `@UI` c'est le scaler de `@UI` qui s'applique.
 
-   Permet de garder une quêtes affichés in-game afin d'aidés le joueur.
+---
 
-   Utilisation:
-   - Créer un objet qui contiendra le script `TrackedQuestUI` sur lui.
-   - Créer trois fils de type `Text` qui contiendront le titre, la description et l'étape actuelle.
-   - Glissez dans le script `TrackedQuestUI` les élements correspondant.
+## Niveaux, XP et récompenses
 
-   5.3. **Etendeurs de quêtes**
+1. **Créer** un `LevelProgressionSO` (`ScriptableObjects/Progression/LevelProgressionSO`) : XP requise et récompenses par niveau (le niveau 1 est le niveau de départ). Le menu contextuel *Fill XP from formula* remplit les XP avec `baseXp × growth^(n-1)`.
+2. **Placer** un `LevelManager` (dans `Managers`) avec ce `LevelProgressionSO` et un mode :
+   - **Auto** : les récompenses sont données dès que le niveau est atteint ;
+   - **Claim** : le joueur les réclame (bouton de la popup ou de la liste, ou `LevelManager.Claim(level)`).
+3. **Donner de l'XP** : `LevelManager.AddXp(int)`, ou une récompense `XpRewardSO` (quête, niveau…). Les XP reçues pendant un passage de niveau sont mises en file pour garder les événements dans l'ordre.
+4. **UI** :
+   - `UI_LevelUpPopup` : popup animée « Niveau X » avec les récompenses, en file d'attente si plusieurs niveaux sont gagnés d'un coup ; bouton Réclamer en mode Claim ; se ferme seule après `autoHideDelay` quand il n'y a rien à réclamer (0 = attendre le bouton) ;
+   - `LevelBarUI` : barre d'XP animée, avec une pastille optionnelle (`claimBadge`) qui compte les niveaux à réclamer (`LevelManager.PendingClaimCount`, événement `OnPendingClaimsChanged`) ;
+   - `LevelTrackUI` (optionnel) : liste défilante de tous les niveaux (verrouillé / à réclamer / réclamé).
 
-   Permet d'afficher plus d'informations au survol d'une quêtes.
-   Utilisation:
-   - Créer un objet qui contiendra le script `ExtentedQuestUI` sur lui.
-   - Créer deux fils, un de type `Text` et un de type `Image`.
-   - Créer un autre fils vide qui lui va contenir tout les infos
-      - Head : Va contenir les titre, la description, la progression ainsi qu'une image de fond.
-      - Objectives : Va contenir un template avec la description, le suivi et la description de l'objectif.
-      - Rewards : Va contenir un template avec le logo et le nombre d'élements obtenu par le joueur à la fin de la quêtes. 
-   - Glissez dans le script `ExtentedQuestUI` les élements correspondant.
+### Récompenses
+
+`RewardSO` (nom, icône, quantité, format du libellé) est utilisé par les niveaux et les quêtes. `XpRewardSO` donne de l'XP au `LevelManager` ; une quête peut donc donner de l'XP comme n'importe quelle autre récompense. Pour un nouveau type, dérivez `RewardSO`, implémentez `Grant()` et, si besoin, surchargez `DefaultAmountFormat` (voir `MUP_PS_CoinRewardSO` dans le sample).
+
+---
+
+## Sauvegarde : l'état est exposé, rien n'est persisté
+
+La persistance (PlayerPrefs, Firestore via le package Requests…) est à la charge du jeu ou du package de sauvegarde.
+
+- `LevelManager.GetState()` / `LoadState(ProgressionState)` : XP totale et niveaux réclamés. En mode Auto, `LoadState` réclame les niveaux non marqués comme réclamés.
+- `QuestManager.GetState()` / `LoadState(QuestsState)` : pour chaque quête son statut, son étape et la progression des objectifs de l'étape, plus la quête suivie. Appelez `LoadState` **après `Init()`**. Rien n'est annoncé ni donné au chargement (pas de notification, pas de récompense).
+- Les états sont des classes `[Serializable]` compatibles `JsonUtility`, avec un `schemaVersion` pour migrer les anciennes sauvegardes :
+
+```csharp
+string json = JsonUtility.ToJson(questManager.GetState());
+// ... plus tard, après questManager.Init()
+questManager.LoadState(JsonUtility.FromJson<QuestsState>(json));
+```
+
+Sans cela, une quête rejouée après relance redonne ses récompenses. Si vous écrivez vos propres objectifs, `ObjectiveBase` restaure sa progression tout seul (`Restore`).
+
+`LevelManager` et `QuestManager` sont des composants de scène : changer de scène détruit leur état, sauf si le jeu le conserve (`GetState()` avant, `LoadState()` après, ou objets persistants). Il ne peut y avoir qu'un seul de chaque à la fois.
+
+---
+
+## Localisation
+
+Optionnelle, comme dans le Toolkit : avec **I2 Localization** installé (define `I2LOC_PRESENT` posé par l'asmdef), les textes construits par le code sont traduits : le texte est utilisé comme terme I2 (titres et descriptions de quêtes et d'objectifs, noms de récompenses, formats, en-têtes). Un terme inconnu, ou l'absence d'I2, laisse le texte tel quel. Les libellés statiques des prefabs se traduisent avec le composant `Localize` d'I2 sur une variante de prefab. La langue est lue au moment où l'écran est rempli.
+
+---
+
+## Samples
+
+Importez le sample **Quests and levels** :
+- **SampleScene** : les quêtes (liste, détail, suivi, notifications) avec des boutons pour ramasser des pièces et tuer des monstres. Les récompenses vont au `LevelManager` et au portefeuille, sans UI de niveau.
+- **LevelSample** : niveaux, récompenses et quêtes ensemble : +XP, bascule Auto / Manuel, réinitialisation, pastille de récompenses, piste de niveaux. Terminer `Quest1` donne 50 XP et 100 pièces. Rien n'est sauvegardé : tout repart de zéro à chaque lancement.
+
+Les scènes suivent la hiérarchie conventionnelle : `$Rendering`, `@UI` (HUD et écrans), `EventSystem`, `///DEV` (caméra et `Managers`, un enfant par manager).

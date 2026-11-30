@@ -13,8 +13,11 @@ MonoBehaviour:
   m_Name: QuestDataSO1
   m_EditorClassIdentifier: 
   id: Quest1
-  title: collect quest title
-  description: collect quest decription
+  title: Premiers pas
+  description: "Ramasse des pi\xE8ces, puis \xE9limine des monstres."
   steps:
   - {fileID: 11400000, guid: b9d1bf8bdbf61bb4ebc00bdf5c5c26d7, type: 2}
   - {fileID: 11400000, guid: 8a9a2835d6b123f4d8c83d31a239acd3, type: 2}
+  rewards:
+  - {fileID: 11400000, guid: d15b5ad0747d902469760fdb84d2021a, type: 2}
+  - {fileID: 11400000, guid: fa6ffaf9dd33c9040a29663c1d541d56, type: 2}

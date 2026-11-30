@@ -14,6 +14,9 @@ namespace MyUnityPackage.ProgressionSystem
 
         void Start();
         void Stop();
+
+        /// <summary>Sets the progress silently (no event), to restore a saved quest. Ignored by default.</summary>
+        void Restore(int progress) { }
     }
 }
 

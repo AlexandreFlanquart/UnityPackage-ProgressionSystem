@@ -12,6 +12,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8b2335b1488768b4b9207158bae86016, type: 3}
   m_Name: KillObjectiveSO
   m_EditorClassIdentifier: 
-  title: Title kill
-  description: kill description
+  title: Monstres
+  description: "\xC9liminer des monstres"
   countRequired: 5

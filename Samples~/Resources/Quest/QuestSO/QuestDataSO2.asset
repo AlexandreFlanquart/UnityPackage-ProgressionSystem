@@ -13,7 +13,8 @@ MonoBehaviour:
   m_Name: QuestDataSO2
   m_EditorClassIdentifier: 
   id: Quest2
-  title: both objective quest title
-  description: both objective quest decription
+  title: "Chasseur de tr\xE9sors"
+  description: "\xC9limine des monstres et ramasse des pi\xE8ces en m\xEAme temps."
   steps:
   - {fileID: 11400000, guid: e42bf78d28e1e6d41b37c0729dac525f, type: 2}
+  rewards: []

@@ -1,0 +1,46 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: acbd2b977f0f37c499bccf90cdec706c, type: 3}
+  m_Name: LevelProgression_Sample
+  m_EditorClassIdentifier: MyUnityPackage.ProgressionSystem::MyUnityPackage.ProgressionSystem.LevelProgressionSO
+  baseXp: 100
+  growth: 1.2
+  levels:
+  - xpRequired: 1
+    rewards: []
+  - xpRequired: 100
+    rewards:
+    - {fileID: 11400000, guid: 2dbd953be62324445bb9c1c83565b54d, type: 2}
+  - xpRequired: 130
+    rewards:
+    - {fileID: 11400000, guid: 4eff1759b6a231d42bd168663600c147, type: 2}
+  - xpRequired: 169
+    rewards:
+    - {fileID: 11400000, guid: 38b95eb9de8b8d94b9891802a56dab30, type: 2}
+    - {fileID: 11400000, guid: fa6ffaf9dd33c9040a29663c1d541d56, type: 2}
+  - xpRequired: 220
+    rewards:
+    - {fileID: 11400000, guid: fc61afbc20e1ffb4d80dd43120c8e893, type: 2}
+  - xpRequired: 286
+    rewards:
+    - {fileID: 11400000, guid: 412fcc7ab9dca7d468e99d9d6b608ee6, type: 2}
+  - xpRequired: 371
+    rewards: []
+  - xpRequired: 483
+    rewards:
+    - {fileID: 11400000, guid: f7c1f414db38c794ab23887b6287a569, type: 2}
+  - xpRequired: 627
+    rewards:
+    - {fileID: 11400000, guid: 70c3352b3886ad4478656bbfc1ebb0b9, type: 2}
+  - xpRequired: 816
+    rewards:
+    - {fileID: 11400000, guid: 3f0eb37ec70d25a45b22ac151cc0187b, type: 2}

@@ -17,6 +17,7 @@ namespace MyUnityPackage.ProgressionSystem
         public int currentProgression { get; private set; }
         public int maxProgression { get; private set; }
         public List<QuestStep> steps { get; private set; }
+        public IReadOnlyList<RewardSO> rewards { get; private set; }
         public bool isCompleted => currentProgression >= maxProgression;
         public bool isActive { get; private set; } = false;
         public bool isTracked { get; private set; } = false;
@@ -24,14 +25,17 @@ namespace MyUnityPackage.ProgressionSystem
         public event Action OnProgressionChanged;
         public event Action OnStarted;
         public event Action OnCompleted;
+        /// <summary>Raised when <see cref="isTracked"/> changes.</summary>
+        public event Action OnTrackChanged;
 
 
-        public Quest(string _id, string _title, string _description, List<QuestStep> _steps)
+        public Quest(string _id, string _title, string _description, List<QuestStep> _steps, IReadOnlyList<RewardSO> _rewards = null)
         {
             id = _id;
             title = _title;
             description = _description;
             steps = _steps;
+            rewards = _rewards ?? System.Array.Empty<RewardSO>();
             maxProgression = _steps.Count;
             foreach (QuestStep step in steps)
             {
@@ -39,14 +43,61 @@ namespace MyUnityPackage.ProgressionSystem
             }
         }
 
+        /// <summary>
+        /// Starts (true) or pauses (false) the quest. Idempotent: activating an active quest does nothing,
+        /// and a completed quest cannot be reactivated. Pausing stops the objectives of the current step.
+        /// </summary>
         public void Active(bool _active)
         {
+            if (isCompleted || isActive == _active)
+                return;
+
             MUPLogger.Info("active : " + _active + " on " + id);
             isActive = _active;
             if (isActive)
-            {
                 steps[currentProgression].Start();
+            else
+                steps[currentProgression].Stop();
+            OnStarted?.Invoke();
+        }
+
+        /// <summary>Snapshot of the quest (status, current step and its objectives progress).</summary>
+        public QuestState GetState()
+        {
+            var state = new QuestState { id = id, active = isActive, step = currentProgression };
+            if (!isCompleted)
+            {
+                var objectives = steps[currentProgression].objectives;
+                state.objectives = new int[objectives.Count];
+                for (int i = 0; i < objectives.Count; i++)
+                    state.objectives[i] = objectives[i].CurrentProgression;
             }
+            return state;
+        }
+
+        /// <summary>
+        /// Restores a snapshot taken by <see cref="GetState"/> on a freshly created quest. Nothing is granted or
+        /// announced: only <see cref="OnProgressionChanged"/> and <see cref="OnStarted"/> are raised so the UI refreshes.
+        /// </summary>
+        public void LoadState(QuestState state)
+        {
+            if (state == null)
+                return;
+
+            if (isActive && !isCompleted)
+                steps[currentProgression].Stop();
+
+            currentProgression = Math.Clamp(state.step, 0, maxProgression);
+            if (!isCompleted)
+                steps[currentProgression].Restore(state.objectives);
+
+            // A completed quest stays active (not locked) in the UI.
+            isActive = state.active || isCompleted;
+            if (isActive && !isCompleted)
+                steps[currentProgression].Start();
+
+            MUPLogger.Info("Quest : " + id + " state loaded (step " + currentProgression + "/" + maxProgression + ")");
+            OnProgressionChanged?.Invoke();
             OnStarted?.Invoke();
         }
 
@@ -55,6 +106,8 @@ namespace MyUnityPackage.ProgressionSystem
             if (isCompleted) return;
 
             MUPLogger.Info("quest : OnProgress");
+            // The finished step must release its objectives (they listen to static game events).
+            steps[currentProgression].Stop();
             currentProgression++;
             MUPLogger.Info("currentProgress : " + currentProgression);
             OnProgressionChanged?.Invoke();
@@ -70,8 +123,11 @@ namespace MyUnityPackage.ProgressionSystem
 
         public void Track(bool _track)
         {
+            if (isTracked == _track)
+                return;
             isTracked = _track;
             MUPLogger.Info("track : " + _track + " on " + id);
+            OnTrackChanged?.Invoke();
         }
 
     }

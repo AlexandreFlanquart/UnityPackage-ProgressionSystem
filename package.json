@@ -1,8 +1,8 @@
 {
   "name": "com.myunitypackage.progressionsystem",
-  "version": "1.0.0",
-  "displayName": "UnityPackage - ProgressionSystem ",
-  "description": "UnityPackage - ProgressionSystem ",
+  "version": "1.0.1",
+  "displayName": "UnityPackage - ProgressionSystem",
+  "description": "Progression system: quests (steps, objectives, rewards, UI) and player levels with XP, rewards and level-up UI. It persists nothing: the state is exposed for your own backend.",
   "unity": "6000.0",
   "dependencies": {},
   "author": {
@@ -15,8 +15,8 @@
   ],
   "samples": [
     {
-      "displayName": "SampleScene",
-      "description": "Exemple scene to show the capacity of the progressionsystem",
+      "displayName": "Quests and levels",
+      "description": "Two scenes: SampleScene (quests) and LevelSample (levels, rewards and quests working together).",
       "path": "Samples~"
     }
   ],
