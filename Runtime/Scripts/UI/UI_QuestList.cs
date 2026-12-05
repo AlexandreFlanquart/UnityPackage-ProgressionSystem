@@ -36,8 +36,7 @@ namespace MyUnityPackage.ProgressionSystem
         protected override void Awake()
         {
             base.Awake();
-            GetComponent<Canvas>().overrideSorting = true;
-            GetComponent<Canvas>().sortingOrder = sortingOrder;
+            ApplySorting();
             ServiceLocator.AddService<UI_QuestList>(gameObject, replaceExisting: true);
         }
 
@@ -67,9 +66,18 @@ namespace MyUnityPackage.ProgressionSystem
             ServiceLocator.RemoveService<UI_QuestList>(this);
         }
 
+        // Applied again on every Show: Unity drops overrideSorting set while the canvas is disabled.
+        private void ApplySorting()
+        {
+            var canvas = GetComponent<Canvas>();
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = sortingOrder;
+        }
+
         public override void Show()
         {
             base.Show();
+            ApplySorting();
             Refresh();
         }
 

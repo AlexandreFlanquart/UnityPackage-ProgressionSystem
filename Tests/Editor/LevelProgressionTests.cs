@@ -49,16 +49,43 @@ public class LevelProgressionTests
     }
 
     [Test]
-    public void AddXp_AtMaxLevel_IsCappedAndIgnored()
+    public void AddXp_AtMaxLevel_KeepsTheXp()
     {
         var p = Create();
         p.AddXp(10000);
         Assert.IsTrue(p.IsMaxLevel);
         Assert.AreEqual(4, p.Level);
-        Assert.AreEqual(600, p.TotalXp);
+        Assert.AreEqual(10000, p.TotalXp);
         Assert.AreEqual(1f, p.Progress01);
         Assert.IsEmpty(p.AddXp(50));
-        Assert.AreEqual(600, p.TotalXp);
+        Assert.AreEqual(10050, p.TotalXp);
+    }
+
+    [Test]
+    public void LockedLevel_KeepsXpAndIsReachedOnRefresh()
+    {
+        bool unlocked = false;
+        var p = Create();
+        p.CanReach = level => level < 3 || unlocked;
+
+        CollectionAssert.AreEqual(new[] { 2 }, p.AddXp(700));
+        Assert.AreEqual(2, p.Level);
+        Assert.AreEqual(700, p.TotalXp);
+        Assert.AreEqual(1f, p.Progress01, "a locked level leaves the gauge full");
+
+        unlocked = true;
+        CollectionAssert.AreEqual(new[] { 3, 4 }, p.Refresh());
+        Assert.IsTrue(p.IsMaxLevel);
+    }
+
+    [Test]
+    public void LockedLevel_StaysLockedAfterReload()
+    {
+        var p = Create();
+        p.CanReach = level => level < 3;
+        p.LoadState(new ProgressionState { totalXp = 700 });
+        Assert.AreEqual(2, p.Level);
+        Assert.AreEqual(700, p.GetState().totalXp);
     }
 
     [TestCase(0)]

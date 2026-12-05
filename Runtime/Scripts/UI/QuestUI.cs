@@ -44,10 +44,7 @@ namespace MyUnityPackage.ProgressionSystem
             questManager = ServiceLocator.GetService<QuestManager>();
             quest = _quest;
             MUPLogger.Info("Setup QuestUI - " + " id : " + quest.id + " title : " + quest.title);
-            titleText.text = ProgressionText.Localize(quest.title);
-            descriptionText.text = ProgressionText.Localize(quest.description);
-            if (rewardTemplate != null && rewardsContainer != null)
-                RewardItemUI.Populate(rewardTemplate, rewardsContainer, quest.rewards);
+            RefreshTexts();
 
             quest.OnStarted += RefreshState;
             quest.OnProgressionChanged += UpdateQuestUI;
@@ -55,6 +52,17 @@ namespace MyUnityPackage.ProgressionSystem
             quest.OnTrackChanged += RefreshState;
             UpdateQuestUI();
             RefreshState();
+        }
+
+        /// <summary>Writes the quest texts and rewards again (language change). Does nothing on the template.</summary>
+        public void RefreshTexts()
+        {
+            if (quest == null)
+                return;
+            titleText.text = ProgressionText.Localize(quest.title);
+            descriptionText.text = ProgressionText.Localize(quest.description);
+            if (rewardTemplate != null && rewardsContainer != null)
+                RewardItemUI.Populate(rewardTemplate, rewardsContainer, quest.rewards);
         }
 
         private void OnDestroy()

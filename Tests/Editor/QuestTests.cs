@@ -34,6 +34,59 @@ public class QuestTests
     }
 
     [Test]
+    public void Reset_CompletedQuest_IsLockedAndCanBePlayedAgain()
+    {
+        var o = new FakeObjective();
+        var quest = NewQuest(Step(o));
+        quest.Active(true);
+        quest.Track(true);
+        o.Hit();
+
+        quest.Reset();
+
+        Assert.IsFalse(quest.isCompleted);
+        Assert.IsFalse(quest.isActive);
+        Assert.IsFalse(quest.isTracked);
+        Assert.AreEqual(0, o.CurrentProgression);
+
+        quest.Active(true);
+        o.Hit();
+        Assert.IsTrue(quest.isCompleted);
+    }
+
+    [Test]
+    public void Reset_ActiveQuest_StopsObjectives()
+    {
+        var o = new FakeObjective();
+        var quest = NewQuest(Step(o));
+        quest.Active(true);
+        quest.Reset();
+        Assert.AreEqual(1, o.Stops);
+    }
+
+    [Test]
+    public void StepTitle_FallsBackToFirstObjective()
+    {
+        Assert.AreEqual("title", Step(new FakeObjective()).Title);
+        Assert.AreEqual("named", new QuestStep(new List<IQuestObjective> { new FakeObjective() }, "named").Title);
+    }
+
+    [Test]
+    public void Translator_IsUsed_AndEmptyKeepsTheText()
+    {
+        ProgressionText.Translator = term => term == "known" ? "connu" : null;
+        try
+        {
+            Assert.AreEqual("connu", ProgressionText.Localize("known"));
+            Assert.AreEqual("other", ProgressionText.Localize("other"));
+        }
+        finally
+        {
+            ProgressionText.Translator = null;
+        }
+    }
+
+    [Test]
     public void Active_Twice_StartsObjectivesOnce()
     {
         var o = new FakeObjective();

@@ -21,11 +21,24 @@ namespace MyUnityPackage.ProgressionSystem
 
         private Quest _trackedQuest;
 
+        // Applied again on every Show: Unity drops overrideSorting set while the canvas is disabled.
+        private void ApplySorting()
+        {
+            var canvas = GetComponent<Canvas>();
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = sortingOrder;
+        }
+
+        public override void Show()
+        {
+            base.Show();
+            ApplySorting();
+        }
+
         protected override void Awake()
         {
             base.Awake();
-            GetComponent<Canvas>().overrideSorting = true;
-            GetComponent<Canvas>().sortingOrder = sortingOrder;
+            ApplySorting();
             ServiceLocator.AddService<UI_QuestTracker>(gameObject, replaceExisting: true);
         }
 

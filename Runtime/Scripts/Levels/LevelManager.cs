@@ -76,6 +76,9 @@ namespace MyUnityPackage.ProgressionSystem
             ServiceLocator.RemoveService<LevelManager>(this);
         }
 
+        /// <summary>Message of a level (1-based). Null if it has none.</summary>
+        public string GetMessage(int level) => progression != null ? progression.GetMessage(level) : null;
+
         /// <summary>Rewards of a level (1-based).</summary>
         public IReadOnlyList<RewardSO> GetRewards(int level)
         {
@@ -103,6 +106,21 @@ namespace MyUnityPackage.ProgressionSystem
         public bool IsClaimable(int level)
         {
             return _model.IsReached(level) && !_model.IsClaimed(level) && GetRewards(level).Count > 0;
+        }
+
+        /// <summary>
+        /// Adds a condition to reach a level on top of its XP (null removes it). Set it before
+        /// <see cref="LoadState"/>, and call <see cref="RefreshLevel"/> when the condition may have changed.
+        /// </summary>
+        public void SetLevelCondition(Func<int, bool> canReach)
+        {
+            _model.CanReach = canReach;
+        }
+
+        /// <summary>Levels up with the XP already earned, once a level condition is met.</summary>
+        public void RefreshLevel()
+        {
+            AnnounceProgress(_model.Refresh());
         }
 
         /// <summary>Adds XP. Calls made while XP is being processed (e.g. an XP reward) are queued to keep events ordered.</summary>
@@ -192,8 +210,11 @@ namespace MyUnityPackage.ProgressionSystem
 
         private void ApplyXp(int amount)
         {
-            var reached = _model.AddXp(amount);
+            AnnounceProgress(_model.AddXp(amount));
+        }
 
+        private void AnnounceProgress(List<int> reached)
+        {
             foreach (int level in reached)
             {
                 MUPLogger.Info("LevelManager : level up -> " + level);

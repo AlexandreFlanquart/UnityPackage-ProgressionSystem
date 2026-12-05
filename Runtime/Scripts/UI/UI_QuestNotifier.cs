@@ -13,14 +13,16 @@ namespace MyUnityPackage.ProgressionSystem
     {
         private readonly struct Notification
         {
-            public Notification(string header, string title, string description, IReadOnlyList<RewardSO> rewards)
+            public Notification(string header, Quest quest, string description, IReadOnlyList<RewardSO> rewards)
             {
+                Quest = quest;
                 Header = header;
-                Title = title;
+                Title = quest.title;
                 Description = description;
                 Rewards = rewards;
             }
 
+            public Quest Quest { get; }
             public string Header { get; }
             public string Title { get; }
             public string Description { get; }
@@ -33,6 +35,9 @@ namespace MyUnityPackage.ProgressionSystem
         [SerializeField] private TextMeshProUGUI descriptionText;
         [Tooltip("Optional. Banner title, changes with the event.")]
         [SerializeField] private TextMeshProUGUI headerText;
+
+        [Tooltip("Optional. Closes the banner and opens the announced quest.")]
+        [SerializeField] private UnityEngine.UI.Button viewButton;
 
         [Header("Events")]
         [SerializeField] private string unlockedHeader = "Nouvelle quête !";
@@ -62,13 +67,30 @@ namespace MyUnityPackage.ProgressionSystem
 
         private readonly Queue<Notification> _queue = new Queue<Notification>();
         private bool _isRunning;
+        private bool _dismissed;
+        private Quest _displayedQuest;
+
+        // Applied again on every Show: Unity drops overrideSorting set while the canvas is disabled.
+        private void ApplySorting()
+        {
+            var canvas = GetComponent<Canvas>();
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = sortingOrder;
+        }
+
+        public override void Show()
+        {
+            base.Show();
+            ApplySorting();
+        }
 
         protected override void Awake()
         {
             base.Awake();
-            GetComponent<Canvas>().overrideSorting = true;
-            GetComponent<Canvas>().sortingOrder = sortingOrder;
+            ApplySorting();
             ServiceLocator.AddService<UI_QuestNotifier>(gameObject, replaceExisting: true);
+            if (viewButton != null)
+                viewButton.onClick.AddListener(OnViewClicked);
         }
 
         private void OnEnable()
@@ -84,13 +106,15 @@ namespace MyUnityPackage.ProgressionSystem
 
         private void OnDestroy()
         {
+            if (viewButton != null)
+                viewButton.onClick.RemoveListener(OnViewClicked);
             ServiceLocator.RemoveService<UI_QuestNotifier>(this);
         }
 
         /// <summary>Announces that a quest was unlocked.</summary>
         public void ShowQuestUnlocked(Quest quest)
         {
-            Enqueue(unlockedHeader, quest.title, quest.description, null);
+            Enqueue(unlockedHeader, quest, quest.description, null);
         }
 
         /// <summary>Announces a completed step (not the last one).</summary>
@@ -98,7 +122,7 @@ namespace MyUnityPackage.ProgressionSystem
         {
             if (!notifyStepCompleted)
                 return;
-            Enqueue(stepCompletedHeader, quest.title,
+            Enqueue(stepCompletedHeader, quest,
                 ProgressionText.Format(stepCompletedFormat, quest.currentProgression, quest.maxProgression), null);
         }
 
@@ -107,7 +131,7 @@ namespace MyUnityPackage.ProgressionSystem
         {
             if (!notifyQuestCompleted)
                 return;
-            Enqueue(completedHeader, quest.title, quest.description, quest.rewards);
+            Enqueue(completedHeader, quest, quest.description, quest.rewards);
         }
 
         /// <summary>Hides the banner and drops the pending notifications.</summary>
@@ -120,10 +144,19 @@ namespace MyUnityPackage.ProgressionSystem
             base.Hide();
         }
 
-        private void Enqueue(string header, string title, string description, IReadOnlyList<RewardSO> rewards)
+        private void OnViewClicked()
         {
-            MUPLogger.Info("UI_QuestNotifier - " + header + " " + title);
-            _queue.Enqueue(new Notification(header, title, description, rewards));
+            var manager = ServiceLocator.GetService<QuestManager>();
+            if (manager == null || _displayedQuest == null)
+                return;
+            _dismissed = true;
+            manager.ShowQuest(_displayedQuest);
+        }
+
+        private void Enqueue(string header, Quest quest, string description, IReadOnlyList<RewardSO> rewards)
+        {
+            MUPLogger.Info("UI_QuestNotifier - " + header + " " + quest.title);
+            _queue.Enqueue(new Notification(header, quest, description, rewards));
             TryRun();
         }
 
@@ -145,7 +178,8 @@ namespace MyUnityPackage.ProgressionSystem
             {
                 Display(_queue.Dequeue());
                 yield return Animate(true);
-                yield return new WaitForSecondsRealtime(hideAfterDelay);
+                for (float t = 0f; t < hideAfterDelay && !_dismissed; t += Time.unscaledDeltaTime)
+                    yield return null;
                 yield return Animate(false);
                 banner.gameObject.SetActive(false);
                 yield return new WaitForSecondsRealtime(timeBetweenQueue);
@@ -157,6 +191,8 @@ namespace MyUnityPackage.ProgressionSystem
 
         private void Display(Notification notification)
         {
+            _displayedQuest = notification.Quest;
+            _dismissed = false;
             if (headerText != null)
                 headerText.text = ProgressionText.Localize(notification.Header);
             titleText.text = ProgressionText.Localize(notification.Title);

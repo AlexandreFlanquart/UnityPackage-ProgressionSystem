@@ -12,9 +12,21 @@ namespace MyUnityPackage.ProgressionSystem
     /// </summary>
     public static class ProgressionText
     {
+        /// <summary>
+        /// Set by the game when the package cannot reach its localization (I2 installed under Assets has no assembly
+        /// definition): returns the translation of a term, or null / empty to keep the text.
+        /// </summary>
+        public static System.Func<string, string> Translator { get; set; }
+
         /// <summary>Returns the translation of <paramref name="text"/> (used as the I2 term), or the text itself.</summary>
         public static string Localize(string text)
         {
+            if (Translator != null && !string.IsNullOrEmpty(text))
+            {
+                string custom = Translator(text);
+                if (!string.IsNullOrEmpty(custom))
+                    return custom;
+            }
 #if I2LOC_PRESENT
             if (!string.IsNullOrEmpty(text))
             {

@@ -101,6 +101,25 @@ namespace MyUnityPackage.ProgressionSystem
             OnStarted?.Invoke();
         }
 
+        /// <summary>
+        /// Back to a never started quest (locked, step 0, untracked). Nothing is granted or announced: only the
+        /// progression and state events are raised so the UI refreshes.
+        /// </summary>
+        public void Reset()
+        {
+            if (isActive && !isCompleted)
+                steps[currentProgression].Stop();
+
+            foreach (QuestStep step in steps)
+                step.Restore(new int[step.objectives.Count]);
+
+            currentProgression = 0;
+            isActive = false;
+            Track(false);
+            OnProgressionChanged?.Invoke();
+            OnStarted?.Invoke();
+        }
+
         private void OnProgressChange()
         {
             if (isCompleted) return;

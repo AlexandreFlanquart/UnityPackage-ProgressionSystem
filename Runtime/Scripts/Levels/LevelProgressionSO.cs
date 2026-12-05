@@ -15,10 +15,13 @@ namespace MyUnityPackage.ProgressionSystem
         {
             [Tooltip("XP needed to reach this level from the previous one. Ignored for level 1.")]
             [SerializeField, Min(1)] private int xpRequired = 100;
+            [Tooltip("Shown when this level is reached (what it unlocks...). A term when a translator is set. Empty = nothing.")]
+            [SerializeField] private string message;
             [Tooltip("Rewards of this level.")]
             [SerializeField] private List<RewardSO> rewards = new List<RewardSO>();
 
             public int XpRequired => xpRequired;
+            public string Message => message;
             public IReadOnlyList<RewardSO> Rewards => rewards;
 
             internal void SetXpRequired(int value) => xpRequired = Mathf.Max(1, value);
@@ -42,6 +45,9 @@ namespace MyUnityPackage.ProgressionSystem
                 return Array.Empty<RewardSO>();
             return levels[level - 1].Rewards;
         }
+
+        /// <summary>Message of a level (1-based). Null if the level does not exist.</summary>
+        public string GetMessage(int level) => level >= 1 && level <= levels.Count ? levels[level - 1].Message : null;
 
         /// <summary>XP needed to go from level n to level n+1, at index n-1.</summary>
         public int[] BuildXpTable()

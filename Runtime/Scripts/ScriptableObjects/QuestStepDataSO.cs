@@ -6,6 +6,8 @@ namespace MyUnityPackage.ProgressionSystem
     [CreateAssetMenu(fileName = "QuestStepDataSO", menuName = "ScriptableObjects/Quest/QuestStepDataSO")]
     public class QuestStepDataSO : ScriptableObject
     {
+        [Tooltip("Name of the step in the quest details. Empty: the title of its first objective.")]
+        [SerializeField] private string title;
         [SerializeField] private List<ObjectiveDataSO> objectives;
 
         /// <summary>A step needs at least one objective, and none of them may be empty.</summary>
@@ -33,7 +35,7 @@ namespace MyUnityPackage.ProgressionSystem
             foreach (var data in objectives)
                 runtimeObjectives.Add(data.CreateRuntimeObjective());
 
-            return new QuestStep(runtimeObjectives);
+            return new QuestStep(runtimeObjectives, title);
         }
 
 

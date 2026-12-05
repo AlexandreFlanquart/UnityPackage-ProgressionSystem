@@ -27,7 +27,7 @@ namespace MyUnityPackage.ProgressionSystem
         private Quest _trackedQuest;
         private bool _loading;
 
-        /// <summary>Raised when a quest is started or completed, or when the quests were just loaded.</summary>
+        /// <summary>Raised when a quest is started, completed, tracked or untracked, or when the quests were just loaded.</summary>
         public event System.Action OnQuestStateChanged;
 
         private void Awake()
@@ -167,6 +167,7 @@ namespace MyUnityPackage.ProgressionSystem
                     _trackedQuest = null;
                     if (_trackerUI != null)
                         _trackerUI.Hide();
+                    OnQuestStateChanged?.Invoke();
                 }
                 return;
             }
@@ -183,6 +184,25 @@ namespace MyUnityPackage.ProgressionSystem
                 _trackerUI.Setup(quest);
                 _trackerUI.Show();
             }
+            OnQuestStateChanged?.Invoke();
+        }
+
+        /// <summary>Fills the cards and the quest screens again, after the game language changed.</summary>
+        public void RefreshTexts()
+        {
+            var list = ServiceLocator.GetService<UI_QuestList>();
+            Transform container = questsContainer != null ? questsContainer : (list != null ? list.CardsContainer : null);
+            if (container != null)
+            {
+                foreach (var card in container.GetComponentsInChildren<QuestUI>(true))
+                    card.RefreshTexts();
+            }
+
+            if (_trackedQuest != null && _trackerUI != null)
+                _trackerUI.Setup(_trackedQuest);
+            if (_detailsUI != null)
+                _detailsUI.RefreshTexts();
+            OnQuestStateChanged?.Invoke();
         }
 
         /// <summary>Opens the details screen of a quest.</summary>
@@ -205,6 +225,42 @@ namespace MyUnityPackage.ProgressionSystem
 
         [System.Obsolete("Use HideQuestDetails.")]
         public void HideExtendedQuestUI() => HideQuestDetails();
+
+        /// <summary>
+        /// Puts every quest back to never started and clears the tracked quest and the quest screens. Call it when
+        /// the player changes (sign out, account switch) and before <see cref="LoadState"/>, which leaves the quests
+        /// missing from its snapshot untouched.
+        /// </summary>
+        public void ResetProgress()
+        {
+            _loading = true;
+            try
+            {
+                if (_trackedQuest != null)
+                    TrackQuest(_trackedQuest, false);
+                foreach (var quest in _questDataDict.Values)
+                    quest.Reset();
+            }
+            finally
+            {
+                _loading = false;
+            }
+
+            if (_notifierQuestUI != null)
+                _notifierQuestUI.Hide();
+            HideQuestDetails();
+            MUPLogger.Info("QuestManager : progression reset");
+            OnQuestStateChanged?.Invoke();
+        }
+
+        /// <summary>Opens the quest list with the details of this quest.</summary>
+        public void ShowQuest(Quest quest)
+        {
+            var list = ServiceLocator.GetService<UI_QuestList>();
+            if (list != null)
+                list.Show();
+            ShowQuestDetails(quest);
+        }
 
         /// <summary>Snapshot of every quest and of the tracked quest, to save with your own backend.</summary>
         public QuestsState GetState()

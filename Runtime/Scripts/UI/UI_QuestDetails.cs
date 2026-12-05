@@ -21,6 +21,11 @@ namespace MyUnityPackage.ProgressionSystem
         [SerializeField] private GameObject objectiveTemplate;
         [SerializeField] private Transform objectiveContainer;
 
+        [Header("Steps (optional)")]
+        [Tooltip("Row with a QuestStepUI. Left inactive, it is cloned for each step of the quest.")]
+        [SerializeField] private GameObject stepTemplate;
+        [SerializeField] private Transform stepContainer;
+
         [Header("Rewards")]
         [SerializeField] private Transform rewardsContainer;
         [SerializeField] private GameObject rewardTemplate;
@@ -38,11 +43,24 @@ namespace MyUnityPackage.ProgressionSystem
 
         private Quest _quest;
 
+        // Applied again on every Show: Unity drops overrideSorting set while the canvas is disabled.
+        private void ApplySorting()
+        {
+            var canvas = GetComponent<Canvas>();
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = sortingOrder;
+        }
+
+        public override void Show()
+        {
+            base.Show();
+            ApplySorting();
+        }
+
         protected override void Awake()
         {
             base.Awake();
-            GetComponent<Canvas>().overrideSorting = true;
-            GetComponent<Canvas>().sortingOrder = sortingOrder;
+            ApplySorting();
             ServiceLocator.AddService<UI_QuestDetails>(gameObject, replaceExisting: true);
         }
 
@@ -75,6 +93,13 @@ namespace MyUnityPackage.ProgressionSystem
             Refresh();
         }
 
+        /// <summary>Writes the shown quest again (language change).</summary>
+        public void RefreshTexts()
+        {
+            if (_quest != null)
+                Refresh();
+        }
+
         private void Refresh()
         {
             titleHead.text = ProgressionText.Localize(_quest.title);
@@ -83,7 +108,10 @@ namespace MyUnityPackage.ProgressionSystem
             if (progressFill != null)
                 progressFill.fillAmount = _quest.maxProgression > 0 ? (float)_quest.currentProgression / _quest.maxProgression : 0f;
 
-            ObjectiveUI.Populate(objectiveTemplate, objectiveContainer, _quest);
+            if (objectiveTemplate != null && objectiveContainer != null)
+                ObjectiveUI.Populate(objectiveTemplate, objectiveContainer, _quest);
+            if (stepTemplate != null && stepContainer != null)
+                QuestStepUI.Populate(stepTemplate, stepContainer, _quest);
 
             RewardItemUI.Populate(rewardTemplate, rewardsContainer, _quest.rewards);
             RefreshTrackButton();

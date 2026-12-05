@@ -16,8 +16,14 @@ namespace MyUnityPackage.ProgressionSystem
 
         private bool _started;
 
-        public QuestStep(List<IQuestObjective> _objectives)
+        /// <summary>Name of the step; falls back to the title of its first objective.</summary>
+        public string Title => !string.IsNullOrEmpty(_title) ? _title : objectives.Count > 0 ? objectives[0].Title : string.Empty;
+
+        private readonly string _title;
+
+        public QuestStep(List<IQuestObjective> _objectives, string title = null)
         {
+            _title = title;
             objectives = _objectives;
             currentProgression = 0;
             maxProgression = _objectives.Count;

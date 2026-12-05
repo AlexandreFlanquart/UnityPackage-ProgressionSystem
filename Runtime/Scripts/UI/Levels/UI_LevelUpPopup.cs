@@ -19,6 +19,10 @@ namespace MyUnityPackage.ProgressionSystem
         [SerializeField] private TextMeshProUGUI levelText;
         [Tooltip("Format of the level text. {0} = level.")]
         [SerializeField] private string levelFormat = "Niveau {0}";
+        [Tooltip("Optional: shows the message of the level, hidden when it has none.")]
+        [SerializeField] private TextMeshProUGUI messageText;
+        [Tooltip("Optional: played each time a level is shown.")]
+        [SerializeField] private SoundSO showSound;
 
         [Header("Rewards")]
         [SerializeField] private GameObject rewardTemplate;
@@ -47,11 +51,25 @@ namespace MyUnityPackage.ProgressionSystem
         private bool _dismissed;
         private int _currentLevel;
 
+        // Applied again on every Show: Unity drops overrideSorting set while the canvas is disabled.
+        private void ApplySorting()
+        {
+            var canvas = GetComponent<Canvas>();
+            canvas.overrideSorting = true;
+            canvas.sortingOrder = sortingOrder;
+        }
+
+        public override void Show()
+        {
+            base.Show();
+            ApplySorting();
+        }
+
         protected override void Awake()
         {
             base.Awake();
-            GetComponent<Canvas>().overrideSorting = true;
-            GetComponent<Canvas>().sortingOrder = sortingOrder;
+            ApplySorting();
+            ServiceLocator.AddService<UI_LevelUpPopup>(gameObject, replaceExisting: true);
         }
 
         protected override void Start()
@@ -88,6 +106,7 @@ namespace MyUnityPackage.ProgressionSystem
 
         private void OnDestroy()
         {
+            ServiceLocator.RemoveService<UI_LevelUpPopup>(this);
             if (claimButton != null)
                 claimButton.onClick.RemoveListener(OnClaimClicked);
             if (continueButton != null)
@@ -124,6 +143,8 @@ namespace MyUnityPackage.ProgressionSystem
                 _currentLevel = _queue.Dequeue();
                 _dismissed = false;
                 Setup(_currentLevel);
+                if (showSound != null)
+                    showSound.PlayUI();
 
                 yield return Animate(true);
                 yield return WaitForDismiss();
@@ -137,6 +158,12 @@ namespace MyUnityPackage.ProgressionSystem
         private void Setup(int level)
         {
             levelText.text = ProgressionText.Format(levelFormat, level);
+            if (messageText != null)
+            {
+                string message = _manager.GetMessage(level);
+                messageText.gameObject.SetActive(!string.IsNullOrEmpty(message));
+                messageText.text = ProgressionText.Localize(message);
+            }
             RewardItemUI.Populate(rewardTemplate, rewardsContainer, _manager.GetRewards(level));
 
             bool needClaim = _manager.ClaimMode == RewardClaimMode.Claim && _manager.IsClaimable(level);

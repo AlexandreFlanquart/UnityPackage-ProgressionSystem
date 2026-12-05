@@ -51,6 +51,8 @@ Les écrans se retrouvent par le `ServiceLocator` ; chacun est facultatif (`Ques
 
 - **`UI_QuestList`** : une carte par quête, en trois états (verrouillée, en cours, terminée), avec progression et récompenses, et les onglets **En cours / Terminées** (l'onglet sélectionné est le bouton non interactable : réglez sa couleur *Disabled*). Fermer la liste ferme aussi le détail.
 - **`UI_QuestDetails`** : titre, description, objectifs de l'étape en cours, récompenses, boutons **Suivre / Ne plus suivre** et **Fermer**. Se met à jour quand la quête progresse. Par défaut un tap sur une carte l'ouvre ; cochez `openDetailsOnHover` sur `QuestUI` pour le comportement bureau (survol = détail, clic = suivre).
+- Liste des étapes (optionnelle) : `stepTemplate` (un `QuestStepUI`) et `stepContainer` sur `UI_QuestDetails` ; chaque étape a un titre (`QuestStepDataSO`) et s'affiche « Fait », en cours (compteur) ou « Ensuite ».
+- Bouton **Voir** (optionnel) : `viewButton` sur `UI_QuestNotifier` ouvre la liste et le détail de la quête annoncée.
 - **`UI_QuestTracker`** : la quête suivie (une seule à la fois) avec ses objectifs en direct.
 - **`UI_QuestNotifier`** : bannière en file d'attente pour une quête débloquée, une étape terminée (`notifyStepCompleted`) ou une quête terminée avec ses récompenses (`notifyQuestCompleted`), avec animation.
 - Barres de progression : `QuestUI`, `UI_QuestDetails` et `ObjectiveUI` ont un champ `progressFill` (Image de type Filled). Utilisez le sprite `Runtime/Sprites/ProgressFill.png` (un sprite à coins arrondis se déforme en mode Filled).
@@ -68,6 +70,8 @@ Chaque écran a un champ `sortingOrder` appliqué au démarrage : une fois sous 
    - **Auto** : les récompenses sont données dès que le niveau est atteint ;
    - **Claim** : le joueur les réclame (bouton de la popup ou de la liste, ou `LevelManager.Claim(level)`).
 3. **Donner de l'XP** : `LevelManager.AddXp(int)`, ou une récompense `XpRewardSO` (quête, niveau…). Les XP reçues pendant un passage de niveau sont mises en file pour garder les événements dans l'ordre.
+   - **Retour visuel et sonore** : `LevelBarUI` (`gainSound`, `pulseTarget`, `minFillDuration`) et `UI_LevelUpPopup` (`showSound`, message par niveau du `LevelProgressionSO`). Les sons sont des `SoundSO` du Toolkit (un `SFXManager` doit être dans la scène). Renseignez `LevelBarUI.IsCovered` pour que la barre attende d'être visible avant de monter.
+   - **Niveau conditionnel** : `SetLevelCondition(level => …)` bloque un niveau tant que le jeu ne l'autorise pas (événement d'histoire) ; l'XP continue de s'accumuler. Appelez `RefreshLevel()` quand la condition change.
 4. **UI** :
    - `UI_LevelUpPopup` : popup animée « Niveau X » avec les récompenses, en file d'attente si plusieurs niveaux sont gagnés d'un coup ; bouton Réclamer en mode Claim ; se ferme seule après `autoHideDelay` quand il n'y a rien à réclamer (0 = attendre le bouton) ;
    - `LevelBarUI` : barre d'XP animée, avec une pastille optionnelle (`claimBadge`) qui compte les niveaux à réclamer (`LevelManager.PendingClaimCount`, événement `OnPendingClaimsChanged`) ;
@@ -85,7 +89,9 @@ La persistance (PlayerPrefs, Firestore via le package Requests…) est à la cha
 
 - `LevelManager.GetState()` / `LoadState(ProgressionState)` : XP totale et niveaux réclamés. En mode Auto, `LoadState` réclame les niveaux non marqués comme réclamés.
 - `QuestManager.GetState()` / `LoadState(QuestsState)` : pour chaque quête son statut, son étape et la progression des objectifs de l'étape, plus la quête suivie. Appelez `LoadState` **après `Init()`**. Rien n'est annoncé ni donné au chargement (pas de notification, pas de récompense).
-- Les états sont des classes `[Serializable]` compatibles `JsonUtility`, avec un `schemaVersion` pour migrer les anciennes sauvegardes :
+- Lors d'un changement de joueur (déconnexion, autre compte), appelez `QuestManager.ResetProgress()` et `LevelManager.ResetProgress()` avant de charger : `LoadState` ne touche pas aux quêtes absentes de la sauvegarde.
+
+Les états sont des classes `[Serializable]` compatibles `JsonUtility`, avec un `schemaVersion` pour migrer les anciennes sauvegardes :
 
 ```csharp
 string json = JsonUtility.ToJson(questManager.GetState());
@@ -102,6 +108,8 @@ Sans cela, une quête rejouée après relance redonne ses récompenses. Si vous 
 ## Localisation
 
 Optionnelle, comme dans le Toolkit : avec **I2 Localization** installé (define `I2LOC_PRESENT` posé par l'asmdef), les textes construits par le code sont traduits : le texte est utilisé comme terme I2 (titres et descriptions de quêtes et d'objectifs, noms de récompenses, formats, en-têtes). Un terme inconnu, ou l'absence d'I2, laisse le texte tel quel. Les libellés statiques des prefabs se traduisent avec le composant `Localize` d'I2 sur une variante de prefab. La langue est lue au moment où l'écran est rempli.
+
+Si I2 est sous `Assets` sans définition d'assembly, le package ne peut pas l'appeler : le jeu fournit la traduction avec `ProgressionText.Translator = terme => LocalizationManager.GetTranslation(terme);`.
 
 ---
 

@@ -20,6 +20,7 @@ namespace MyUnityPackage.ProgressionSystem
     {
         private readonly int[] _xpToNext;
         private readonly HashSet<int> _claimed = new HashSet<int>();
+        private int _levelStartXp;
 
         public int Level { get; private set; } = 1;
         public int XpInLevel { get; private set; }
@@ -27,6 +28,13 @@ namespace MyUnityPackage.ProgressionSystem
 
         public int MaxLevel => _xpToNext.Length + 1;
         public bool IsMaxLevel => Level >= MaxLevel;
+
+        /// <summary>
+        /// Optional condition a level has to meet on top of its XP (a story event for instance): while it
+        /// returns false the player keeps earning XP but stays on the previous level. Call
+        /// <see cref="Refresh"/> when the condition may have changed. A level reached is never taken back.
+        /// </summary>
+        public Func<int, bool> CanReach { get; set; }
         public int XpToNextLevel => IsMaxLevel ? 0 : _xpToNext[Level - 1];
         public float Progress01 => IsMaxLevel ? 1f : (float)XpInLevel / XpToNextLevel;
 
@@ -38,29 +46,30 @@ namespace MyUnityPackage.ProgressionSystem
                 _xpToNext[i] = Math.Max(1, xpToNext[i]);
         }
 
-        /// <summary>Adds XP and returns the levels reached, in order. XP beyond the max level is ignored.</summary>
+        /// <summary>Adds XP and returns the levels reached, in order. All XP is kept, even past the max level.</summary>
         public List<int> AddXp(int amount)
         {
+            if (amount <= 0)
+                return new List<int>();
+
+            TotalXp += amount;
+            return Refresh();
+        }
+
+        /// <summary>Levels up as far as the XP and <see cref="CanReach"/> allow, and returns the levels reached.</summary>
+        public List<int> Refresh()
+        {
             var reached = new List<int>();
-            if (amount <= 0 || IsMaxLevel)
-                return reached;
-
-            while (amount > 0 && !IsMaxLevel)
+            while (!IsMaxLevel && TotalXp - _levelStartXp >= XpToNextLevel
+                   && (CanReach == null || CanReach(Level + 1)))
             {
-                int missing = XpToNextLevel - XpInLevel;
-                int applied = Math.Min(amount, missing);
-                XpInLevel += applied;
-                TotalXp += applied;
-                amount -= applied;
-
-                if (XpInLevel >= XpToNextLevel)
-                {
-                    Level++;
-                    XpInLevel = 0;
-                    reached.Add(Level);
-                }
+                _levelStartXp += XpToNextLevel;
+                Level++;
+                reached.Add(Level);
             }
 
+            // A locked level leaves the gauge full rather than overflowing.
+            XpInLevel = IsMaxLevel ? 0 : Math.Min(TotalXp - _levelStartXp, XpToNextLevel);
             return reached;
         }
 
@@ -88,6 +97,7 @@ namespace MyUnityPackage.ProgressionSystem
             Level = 1;
             XpInLevel = 0;
             TotalXp = 0;
+            _levelStartXp = 0;
             _claimed.Clear();
             if (state == null)
                 return;
