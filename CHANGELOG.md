@@ -1,12 +1,4 @@
-## [1.0.3] - 2026-12-05
-### Added
-- `LevelBarUI`: minimum fill duration and start delay so that a small gain is visible, `IsCovered` to wait while something hides the bar, optional pulse and gain sound (Toolkit `SoundSO`)
-- `UI_LevelUpPopup`: optional level message (`LevelProgressionSO` per level, `LevelManager.GetMessage`) and sound
-- Level conditions: `LevelManager.SetLevelCondition` / `RefreshLevel` (`LevelProgression.CanReach` / `Refresh`) hold a level back until the game allows it
-### Changed
-- XP is always kept: `TotalXp` goes on counting past the max level and while a level is locked (it was discarded past the max level)
-
-## [1.0.2] - 2026-12-05
+## [1.0.2] - 2026-12-06
 ### Added
 - `QuestManager.ResetProgress` / `Quest.Reset`: back to a never started state (account switch, new game). Call it before `LoadState`, which leaves the quests missing from its snapshot untouched
 - `ProgressionText.Translator`: lets the game provide the translation (I2 under `Assets` cannot be referenced by the package assembly)
@@ -14,6 +6,11 @@
 - Optional "view" button on `UI_QuestNotifier`, and `QuestManager.ShowQuest`
 - `QuestManager.RefreshTexts` and public `LevelBarUI.Refresh`, for a language change while playing
 - `QuestManager.OnQuestStateChanged` is also raised when the tracked quest changes
+- `LevelBarUI`: minimum fill duration and start delay so that a small gain is visible, `IsCovered` to wait while something hides the bar, optional pulse and gain sound (Toolkit `SoundSO`)
+- `UI_LevelUpPopup`: optional level message (`LevelProgressionSO` per level, `LevelManager.GetMessage`) and sound
+- Level conditions: `LevelManager.SetLevelCondition` / `RefreshLevel` (`LevelProgression.CanReach` / `Refresh`) hold a level back until the game allows it
+### Changed
+- XP is always kept: `TotalXp` goes on counting past the max level and while a level is locked (it was discarded past the max level)
 ### Fixed
 - `UI_QuestDetails` threw without an objective template
 - Screens hidden at start lost their sorting order once nested under another canvas (details drawn under the list): it is applied again on `Show()`

@@ -1,6 +1,6 @@
 {
   "name": "com.myunitypackage.progressionsystem",
-  "version": "1.0.3",
+  "version": "1.0.2",
   "displayName": "UnityPackage - ProgressionSystem",
   "description": "Progression system: quests (steps, objectives, rewards, UI) and player levels with XP, rewards and level-up UI. It persists nothing: the state is exposed for your own backend.",
   "unity": "6000.0",
