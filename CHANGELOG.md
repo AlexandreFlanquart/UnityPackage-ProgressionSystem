@@ -1,3 +1,17 @@
+## [Unreleased]
+### Added
+- `UI_QuestCompletedPopup`: optional full-screen popup shown by `QuestManager` when a quest is completed during play (title, completion message, rewards, Continue button, queue, `sortingOrder` 60, `autoHideDelay` 0 = wait for the button, `Closed` event)
+- `QuestDataSO.completionMessage` / `Quest.completionMessage`: optional text or localization term shown by that popup (e.g. what to do next)
+- `LevelBarUI` waits on events instead of a polled predicate: it plays a gain only while its screen (`CanvasHelper` of a parent `UI_Base`) is shown and the optional `levelUpPopup` is closed, and retries on the screen's `Shown` (Toolkit) or the popup's `Closed`. A screen hidden mid-fill stops it, and it finishes once shown again
+- `LevelBarUI.AnimationFinished` and `IsAnimating`, to chain something after the bar has shown a gain
+- `UI_LevelUpPopup.Closed`, raised once every queued level has been shown
+- Tooltips on every serialized field of `QuestDataSO`, `QuestStepDataSO`, `ObjectiveDataSO` and `LevelProgressionSO`
+### Changed
+- A quest completed while a save is restored (`LoadState`, `ResetProgress`) is no longer announced by `UI_QuestNotifier`, like the steps; its rewards are still granted
+- Needs the Toolkit version that adds `CanvasHelper.Shown` / `Hidden`
+### Deprecated
+- `LevelBarUI.IsCovered`: put the bar under a `UI_Base` screen and set `levelUpPopup`. It still works (polled) while set
+
 ## [1.0.2] - 2026-12-06
 ### Added
 - `QuestManager.ResetProgress` / `Quest.Reset`: back to a never started state (account switch, new game). Call it before `LoadState`, which leaves the quests missing from its snapshot untouched

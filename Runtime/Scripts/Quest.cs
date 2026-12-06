@@ -14,6 +14,8 @@ namespace MyUnityPackage.ProgressionSystem
         public readonly string id;
         public readonly string title;
         public readonly string description;
+        /// <summary>Optional text (or localization term) shown by <see cref="UI_QuestCompletedPopup"/>, e.g. what to do next.</summary>
+        public readonly string completionMessage;
         public int currentProgression { get; private set; }
         public int maxProgression { get; private set; }
         public List<QuestStep> steps { get; private set; }
@@ -29,11 +31,13 @@ namespace MyUnityPackage.ProgressionSystem
         public event Action OnTrackChanged;
 
 
-        public Quest(string _id, string _title, string _description, List<QuestStep> _steps, IReadOnlyList<RewardSO> _rewards = null)
+        public Quest(string _id, string _title, string _description, List<QuestStep> _steps, IReadOnlyList<RewardSO> _rewards = null,
+            string _completionMessage = null)
         {
             id = _id;
             title = _title;
             description = _description;
+            completionMessage = _completionMessage;
             steps = _steps;
             rewards = _rewards ?? System.Array.Empty<RewardSO>();
             maxProgression = _steps.Count;

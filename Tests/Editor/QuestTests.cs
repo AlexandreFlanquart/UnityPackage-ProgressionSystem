@@ -400,6 +400,18 @@ public class QuestTests
     }
 
     [Test]
+    public void QuestData_CompletionMessage_ReachesTheRuntimeQuest()
+    {
+        var quest = NewQuestSO("q1", NewStepSO(ScriptableObject.CreateInstance<FakeObjectiveSO>()));
+        Assert.IsTrue(string.IsNullOrEmpty(quest.CreateRuntimeQuest().completionMessage));
+
+        var ser = new SerializedObject(quest);
+        ser.FindProperty("completionMessage").stringValue = "quest_done_next";
+        ser.ApplyModifiedPropertiesWithoutUndo();
+        Assert.AreEqual("quest_done_next", quest.CreateRuntimeQuest().completionMessage);
+    }
+
+    [Test]
     public void QuestData_Invalid_WithoutId()
     {
         var objective = ScriptableObject.CreateInstance<FakeObjectiveSO>();

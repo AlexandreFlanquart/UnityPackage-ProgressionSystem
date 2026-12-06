@@ -7,7 +7,7 @@ namespace MyUnityPackage.ProgressionSystem
     /// <summary>
     /// Loads the quests, creates their cards, activates them, grants their rewards and drives the quest screens
     /// (<see cref="UI_QuestList"/>, <see cref="UI_QuestDetails"/>, <see cref="UI_QuestNotifier"/>,
-    /// <see cref="UI_QuestTracker"/>, all optional). It persists nothing: use <see cref="GetState"/> / <see cref="LoadState"/>.
+    /// <see cref="UI_QuestTracker"/>, <see cref="UI_QuestCompletedPopup"/>, all optional). It persists nothing: use <see cref="GetState"/> / <see cref="LoadState"/>.
     /// </summary>
     public class QuestManager : MonoBehaviour
     {
@@ -24,6 +24,7 @@ namespace MyUnityPackage.ProgressionSystem
         private UI_QuestNotifier _notifierQuestUI;
         private UI_QuestDetails _detailsUI;
         private UI_QuestTracker _trackerUI;
+        private UI_QuestCompletedPopup _completedPopup;
         private Quest _trackedQuest;
         private bool _loading;
 
@@ -46,6 +47,7 @@ namespace MyUnityPackage.ProgressionSystem
             _notifierQuestUI = ServiceLocator.GetService<UI_QuestNotifier>();
             _detailsUI = ServiceLocator.GetService<UI_QuestDetails>();
             _trackerUI = ServiceLocator.GetService<UI_QuestTracker>();
+            _completedPopup = ServiceLocator.GetService<UI_QuestCompletedPopup>();
 
             var list = ServiceLocator.GetService<UI_QuestList>();
             Transform container = questsContainer != null ? questsContainer : (list != null ? list.CardsContainer : null);
@@ -81,13 +83,7 @@ namespace MyUnityPackage.ProgressionSystem
                 _questDataDict.Add(quest.id, quest);
                 quest.OnStarted += () => OnQuestStateChanged?.Invoke();
                 quest.OnProgressionChanged += () => NotifyStepCompleted(quest);
-                quest.OnCompleted += () =>
-                {
-                    GrantRewards(quest);
-                    if (_notifierQuestUI != null)
-                        _notifierQuestUI.ShowQuestCompleted(quest);
-                    OnQuestStateChanged?.Invoke();
-                };
+                quest.OnCompleted += () => OnQuestCompleted(quest);
                 MUPLogger.Info(quest.id + " loaded");
 
                 // Instantiate the quest card
@@ -107,6 +103,20 @@ namespace MyUnityPackage.ProgressionSystem
             var fromResources = Resources.LoadAll<QuestDataSO>(ResourcesFolder);
             MUPLogger.Info(fromResources.Length + " QuestDataSO loaded from Resources/" + ResourcesFolder);
             return fromResources;
+        }
+
+        private void OnQuestCompleted(Quest quest)
+        {
+            GrantRewards(quest);
+            // A quest completed while a save is restored (objectives counting facts already owned) is not announced.
+            if (!_loading)
+            {
+                if (_notifierQuestUI != null)
+                    _notifierQuestUI.ShowQuestCompleted(quest);
+                if (_completedPopup != null)
+                    _completedPopup.ShowQuestCompleted(quest);
+            }
+            OnQuestStateChanged?.Invoke();
         }
 
         private void NotifyStepCompleted(Quest quest)

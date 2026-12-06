@@ -34,6 +34,7 @@ namespace MyUnityPackage.ProgressionSystem
         [SerializeField, Min(1f)] private float growth = 1.2f;
 
         [Header("Levels (element 0 = level 1)")]
+        [Tooltip("Every level of the game, in order. Their count is the max level.")]
         [SerializeField] private List<LevelDefinition> levels = new List<LevelDefinition>();
 
         public int MaxLevel => levels.Count;

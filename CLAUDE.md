@@ -6,7 +6,7 @@ Guide pour Claude Code sur ce package.
 
 - **UPM :** `com.myunitypackage.progressionsystem` — namespace `MyUnityPackage.ProgressionSystem`, assembly `MyUnityPackage.ProgressionSystem`
 - **Unity min :** 6000.0
-- **Dépendances (non déclarées, installées dans le projet) :** Toolkit (`ServiceLocator`, `MUPLogger`, `UI_Base`), TextMeshPro. I2 Localization optionnel (`I2LOC_PRESENT`, jamais dans `references`).
+- **Dépendances (non déclarées, installées dans le projet) :** Toolkit (`ServiceLocator`, `MUPLogger`, `UI_Base`, `CanvasHelper.Shown/Hidden`), TextMeshPro. I2 Localization optionnel (`I2LOC_PRESENT`, jamais dans `references`).
 
 ## Organisation
 
@@ -32,7 +32,8 @@ Samples~/           SampleScene (quêtes) et LevelSample (niveaux + quêtes) —
 - **Données** : `XxxSO` avec `[Tooltip]` ; `QuestDataSO` / `QuestStepDataSO` valident leurs données (`IsValid`), `QuestManager.Init` ignore une quête invalide avec un message.
 - **Textes affichés** : passer par `ProgressionText.Localize/Format` ; les formats et en-têtes sont des champs sérialisés (valeurs par défaut en français).
 - **Récompenses** : `RewardSO.Grant()` ; format du libellé par `amountFormat` / `DefaultAmountFormat`.
-- **Quêtes** : `Quest.Active` et `QuestStep.Start/Stop` sont idempotents (les objectifs ne s'abonnent jamais deux fois) ; `Quest.LoadState` ne déclenche ni récompense ni notification.
+- **Quêtes** : `Quest.Active` et `QuestStep.Start/Stop` sont idempotents (les objectifs ne s'abonnent jamais deux fois) ; `Quest.LoadState` ne déclenche ni récompense ni notification. `QuestManager` n'annonce rien tant que `_loading` est vrai (notifier, `UI_QuestCompletedPopup`).
+- **Enchaînement d'UI par événements** : pas de prédicat sondé. `LevelBarUI` attend `CanvasHelper.Shown` de son écran et `UI_LevelUpPopup.Closed` ; les popups lèvent `Closed` à la fin de leur file. `IsCovered` n'existe plus que pour compatibilité.
 - **Noms d'objets d'UI** : `Rôle - Type` (`Close - Button`, `Title - Text (TMP)`, `Rewards - Panel`…).
 - Ne pas renommer un champ sérialisé sans `[FormerlySerializedAs]` ; un nouveau fichier a son `.meta` commité avec lui.
 

@@ -6,7 +6,12 @@ using UnityEngine;
 
 namespace MyUnityPackage.ProgressionSystem
 {
-    /// <summary>XP bar: fill (Image type Filled), level text and XP text. Animates across level ups.</summary>
+    /// <summary>
+    /// XP bar: fill (Image type Filled), level text and XP text. Animates across level ups.
+    /// A gain is played only while the player can see it: the screen holding the bar (the <see cref="CanvasHelper"/>
+    /// of a parent <see cref="UI_Base"/>) is shown and the level-up popup is closed. Otherwise it waits for the
+    /// screen's <see cref="CanvasHelper.Shown"/> or the popup's <see cref="UI_LevelUpPopup.Closed"/>: no polling.
+    /// </summary>
     public class LevelBarUI : MonoBehaviour
     {
         [SerializeField] private UnityEngine.UI.Image fill;
@@ -29,6 +34,11 @@ namespace MyUnityPackage.ProgressionSystem
         [Tooltip("Pause before the bar starts rising.")]
         [SerializeField, Min(0f)] private float startDelay = 0.3f;
 
+        [Header("Visibility (optional)")]
+        [Tooltip("Level-up popup of the scene: the bar waits until it is closed before rising, so the level is announced first. " +
+                 "Empty: the bar does not wait for it.")]
+        [SerializeField] private UI_LevelUpPopup levelUpPopup;
+
         [Header("Feedback (optional)")]
         [Tooltip("Scaled up and back when the bar finishes rising and at each level crossed.")]
         [SerializeField] private RectTransform pulseTarget;
@@ -38,14 +48,23 @@ namespace MyUnityPackage.ProgressionSystem
         [SerializeField] private SoundSO gainSound;
 
         private LevelManager _manager;
+        private CanvasHelper _screen;
         private int _displayedLevel;
         private Coroutine _animation;
         private int _displayedXp;
+        private bool _pending;
+
+        /// <summary>Raised when the bar has finished showing a gain (filled, levels crossed, pulse done).</summary>
+        public event Action AnimationFinished;
+
+        /// <summary>True while a gain is being shown or waits to be shown (screen hidden, popup open).</summary>
+        public bool IsAnimating => _animation != null || _pending;
 
         /// <summary>
-        /// Set by the game: while it returns true something hides the bar (popup, full screen menu...) and
-        /// the animation waits, so the player sees it rise.
+        /// Legacy: set by the game to hold the animation while it returns true (polled). Prefer putting the bar under a
+        /// <see cref="UI_Base"/> screen and setting <see cref="levelUpPopup"/>: the bar then waits on their events.
         /// </summary>
+        [Obsolete("Put the bar under a UI_Base screen and set Level Up Popup: the bar waits on their events instead.")]
         public Func<bool> IsCovered { get; set; }
 
         private void Start()
@@ -60,6 +79,16 @@ namespace MyUnityPackage.ProgressionSystem
             _manager.OnXpChanged += OnXpChanged;
             _manager.OnStateLoaded += Refresh;
             _manager.OnPendingClaimsChanged += RefreshClaimBadge;
+
+            _screen = GetComponentInParent<CanvasHelper>(true);
+            if (_screen != null)
+            {
+                _screen.Shown += PlayPending;
+                _screen.Hidden += OnScreenHidden;
+            }
+            if (levelUpPopup != null)
+                levelUpPopup.Closed += PlayPending;
+
             Refresh();
         }
 
@@ -67,7 +96,10 @@ namespace MyUnityPackage.ProgressionSystem
         {
             // A gain whose animation was cut by a disable is played now.
             if (_manager != null && animateFill && _manager.TotalXp != _displayedXp)
-                _animation = StartCoroutine(Animate());
+            {
+                _pending = true;
+                PlayPending();
+            }
         }
 
         private void OnDisable()
@@ -77,6 +109,14 @@ namespace MyUnityPackage.ProgressionSystem
 
         private void OnDestroy()
         {
+            if (_screen != null)
+            {
+                _screen.Shown -= PlayPending;
+                _screen.Hidden -= OnScreenHidden;
+            }
+            if (levelUpPopup != null)
+                levelUpPopup.Closed -= PlayPending;
+
             if (_manager == null)
                 return;
             _manager.OnXpChanged -= OnXpChanged;
@@ -90,6 +130,7 @@ namespace MyUnityPackage.ProgressionSystem
             if (_manager == null)
                 return;
             StopAnimation();
+            _pending = false;
             _displayedLevel = _manager.Level;
             _displayedXp = _manager.TotalXp;
             SetFill(_manager.Progress01);
@@ -114,21 +155,60 @@ namespace MyUnityPackage.ProgressionSystem
             }
 
             StopAnimation();
+            _pending = true;
+            PlayPending();
+        }
+
+        // Starts the waiting gain if the player can see the bar; otherwise the next Shown / Closed retries.
+        private void PlayPending()
+        {
+            if (!_pending || _animation != null || !isActiveAndEnabled || !CanBeSeen())
+                return;
+
             _animation = StartCoroutine(Animate());
         }
 
+        // Hidden while rising: stop where it is and finish once the screen is shown again.
+        private void OnScreenHidden()
+        {
+            if (_animation == null)
+                return;
+            StopAnimation();
+            _pending = true;
+        }
+
+#pragma warning disable CS0618 // IsCovered is kept for the games that still set it.
+        private bool CanBeSeen() =>
+            (_screen == null || _screen.IsVisible)
+            && (levelUpPopup == null || !levelUpPopup.IsVisible)
+            && (IsCovered == null || !IsCovered());
+
         private IEnumerator Animate()
         {
-            // Checked again after the delay: a screen may open right after the XP is given.
-            do
+            // Legacy path: the game's predicate is polled until nothing hides the bar.
+            if (IsCovered != null)
             {
-                yield return null;
-                while (IsCovered != null && IsCovered())
+                do
+                {
                     yield return null;
-                yield return new WaitForSecondsRealtime(startDelay);
+                    while (IsCovered()) yield return null;
+                    yield return new WaitForSecondsRealtime(startDelay);
+                }
+                while (IsCovered());
             }
-            while (IsCovered != null && IsCovered());
+            else
+            {
+                yield return new WaitForSecondsRealtime(startDelay);
+                // A screen may have opened right after the XP was given: wait for its events again.
+                if (!CanBeSeen())
+                {
+                    _animation = null;
+                    yield break;
+                }
+            }
+#pragma warning restore CS0618
 
+            _pending = false;
             if (gainSound != null && _manager.TotalXp > _displayedXp)
                 gainSound.PlayUI();
 
@@ -147,6 +227,7 @@ namespace MyUnityPackage.ProgressionSystem
             SetXpText();
             yield return Pulse();
             _animation = null;
+            AnimationFinished?.Invoke();
         }
 
         private IEnumerator FillTo(float target)

@@ -8,6 +8,7 @@ namespace MyUnityPackage.ProgressionSystem
     {
         [Tooltip("Name of the step in the quest details. Empty: the title of its first objective.")]
         [SerializeField] private string title;
+        [Tooltip("Objectives of the step: all of them must be done, in any order, to move to the next step.")]
         [SerializeField] private List<ObjectiveDataSO> objectives;
 
         /// <summary>A step needs at least one objective, and none of them may be empty.</summary>

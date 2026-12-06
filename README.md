@@ -22,7 +22,7 @@ Système de progression pour les jeux Unity : **quêtes** (étapes, objectifs, r
 | `Quest`, `QuestStep`, `ObjectiveBase` | Logique runtime, testée en EditMode. |
 | `QuestManager` | Charge les quêtes, les active, donne les récompenses, pilote les écrans. |
 | `LevelProgressionSO`, `LevelProgression`, `LevelManager` | Niveaux, XP et récompenses de niveau. |
-| **Écrans** `UI_QuestList`, `UI_QuestDetails`, `UI_QuestNotifier`, `UI_QuestTracker`, `UI_LevelUpPopup` | Héritent de `UI_Base` : affichés par `Show()` / `Hide()`, un prefab `UI_<Nom>` chacun (Canvas + CanvasGroup + CanvasHelper, `BG - Image`, `SafeArea`). |
+| **Écrans** `UI_QuestList`, `UI_QuestDetails`, `UI_QuestNotifier`, `UI_QuestTracker`, `UI_QuestCompletedPopup`, `UI_LevelUpPopup` | Héritent de `UI_Base` : affichés par `Show()` / `Hide()`, un prefab `UI_<Nom>` chacun (Canvas + CanvasGroup + CanvasHelper, `BG - Image`, `SafeArea`). |
 | **Widgets** `QuestUI` (carte), `LevelBarUI`, `LevelTrackUI`, `RewardItemUI`, `ObjectiveUI` | Éléments placés dans le HUD ou dans un écran. |
 
 Les écrans se retrouvent par le `ServiceLocator` ; chacun est facultatif (`QuestManager` ignore un écran absent).
@@ -55,11 +55,13 @@ Les écrans se retrouvent par le `ServiceLocator` ; chacun est facultatif (`Ques
 - Bouton **Voir** (optionnel) : `viewButton` sur `UI_QuestNotifier` ouvre la liste et le détail de la quête annoncée.
 - **`UI_QuestTracker`** : la quête suivie (une seule à la fois) avec ses objectifs en direct.
 - **`UI_QuestNotifier`** : bannière en file d'attente pour une quête débloquée, une étape terminée (`notifyStepCompleted`) ou une quête terminée avec ses récompenses (`notifyQuestCompleted`), avec animation.
+- **`UI_QuestCompletedPopup`** (optionnel) : popup plein écran à la fin d'une quête, avec son titre, son `completionMessage` (champ du `QuestDataSO`, par exemple « Va voir la maison de Mélodie ») et ses récompenses ; bouton **Continuer**, file d'attente, événement `Closed`. Avec ce popup, décochez `notifyQuestCompleted` sur la bannière pour ne pas annoncer deux fois.
+- Une sauvegarde chargée (`LoadState`) n'annonce rien : ni étape, ni quête terminée (les récompenses d'une quête complétée pendant le chargement sont tout de même données).
 - Barres de progression : `QuestUI`, `UI_QuestDetails` et `ObjectiveUI` ont un champ `progressFill` (Image de type Filled). Utilisez le sprite `Runtime/Sprites/ProgressFill.png` (un sprite à coins arrondis se déforme en mode Filled).
 
 ### Ordre d'affichage
 
-Chaque écran a un champ `sortingOrder` appliqué au démarrage : une fois sous `@UI`, il se dessine et reçoit les clics au-dessus du HUD (tracker 3 < liste 5 < détail 6 < notification 7 < popup de niveau 10). Les prefabs ont un `CanvasScaler` de référence 800×600 (celui de `@UI` des samples) ; sous `@UI` c'est le scaler de `@UI` qui s'applique.
+Chaque écran a un champ `sortingOrder` appliqué au démarrage : une fois sous `@UI`, il se dessine et reçoit les clics au-dessus du HUD (tracker 3 < liste 5 < détail 6 < notification 7 < popup de niveau 10 < popup de quête terminée 60). Les prefabs ont un `CanvasScaler` de référence 800×600 (celui de `@UI` des samples) ; sous `@UI` c'est le scaler de `@UI` qui s'applique.
 
 ---
 
@@ -70,7 +72,8 @@ Chaque écran a un champ `sortingOrder` appliqué au démarrage : une fois sous 
    - **Auto** : les récompenses sont données dès que le niveau est atteint ;
    - **Claim** : le joueur les réclame (bouton de la popup ou de la liste, ou `LevelManager.Claim(level)`).
 3. **Donner de l'XP** : `LevelManager.AddXp(int)`, ou une récompense `XpRewardSO` (quête, niveau…). Les XP reçues pendant un passage de niveau sont mises en file pour garder les événements dans l'ordre.
-   - **Retour visuel et sonore** : `LevelBarUI` (`gainSound`, `pulseTarget`, `minFillDuration`) et `UI_LevelUpPopup` (`showSound`, message par niveau du `LevelProgressionSO`). Les sons sont des `SoundSO` du Toolkit (un `SFXManager` doit être dans la scène). Renseignez `LevelBarUI.IsCovered` pour que la barre attende d'être visible avant de monter.
+   - **Retour visuel et sonore** : `LevelBarUI` (`gainSound`, `pulseTarget`, `minFillDuration`) et `UI_LevelUpPopup` (`showSound`, message par niveau du `LevelProgressionSO`). Les sons sont des `SoundSO` du Toolkit (un `SFXManager` doit être dans la scène).
+   - **Barre visible avant de monter** : `LevelBarUI` ne joue un gain que si l'écran qui la contient (le `UI_Base` parent, en général le HUD) est affiché et que la popup de niveau (champ `levelUpPopup`) est fermée. Sinon elle attend l'événement `Shown` de l'écran ou `Closed` de la popup, sans sondage. Côté jeu, la seule règle : un écran plein écran masque le HUD pendant qu'il est ouvert. `AnimationFinished` / `IsAnimating` permettent d'enchaîner après la montée. (`IsCovered` est obsolète.)
    - **Niveau conditionnel** : `SetLevelCondition(level => …)` bloque un niveau tant que le jeu ne l'autorise pas (événement d'histoire) ; l'XP continue de s'accumuler. Appelez `RefreshLevel()` quand la condition change.
 4. **UI** :
    - `UI_LevelUpPopup` : popup animée « Niveau X » avec les récompenses, en file d'attente si plusieurs niveaux sont gagnés d'un coup ; bouton Réclamer en mode Claim ; se ferme seule après `autoHideDelay` quand il n'y a rien à réclamer (0 = attendre le bouton) ;

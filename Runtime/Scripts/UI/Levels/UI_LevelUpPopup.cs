@@ -47,6 +47,9 @@ namespace MyUnityPackage.ProgressionSystem
 
         private readonly Queue<int> _queue = new Queue<int>();
         private LevelManager _manager;
+
+        /// <summary>Raised once every queued level has been shown and the popup is hidden.</summary>
+        public event System.Action Closed;
         private bool _running;
         private bool _dismissed;
         private int _currentLevel;
@@ -153,6 +156,7 @@ namespace MyUnityPackage.ProgressionSystem
 
             Hide();
             _running = false;
+            Closed?.Invoke();
         }
 
         private void Setup(int level)
