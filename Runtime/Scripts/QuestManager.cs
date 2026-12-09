@@ -147,7 +147,10 @@ namespace MyUnityPackage.ProgressionSystem
         }
 
         /// <summary>Starts a quest and announces it. Does nothing if it is already active or completed.</summary>
-        public void ActivateQuest(string questID)
+        /// <param name="questID">Id of the quest data.</param>
+        /// <param name="showViewButton">False hides the notifier's "view" button for this announcement,
+        /// e.g. when the quest journal is not reachable yet.</param>
+        public void ActivateQuest(string questID, bool showViewButton = true)
         {
             var quest = GetQuestDataByID(questID);
             if (quest == null)
@@ -161,7 +164,7 @@ namespace MyUnityPackage.ProgressionSystem
 
             quest.Active(true);
             if (_notifierQuestUI != null)
-                _notifierQuestUI.ShowQuestUnlocked(quest);
+                _notifierQuestUI.ShowQuestUnlocked(quest, showViewButton);
         }
 
         /// <summary>Tracks a quest in the tracker screen (only one tracked quest at a time) or stops tracking it.</summary>

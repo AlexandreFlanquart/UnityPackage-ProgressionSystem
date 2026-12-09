@@ -13,8 +13,9 @@ namespace MyUnityPackage.ProgressionSystem
     {
         private readonly struct Notification
         {
-            public Notification(string header, Quest quest, string description, IReadOnlyList<RewardSO> rewards)
+            public Notification(string header, Quest quest, string description, IReadOnlyList<RewardSO> rewards, bool showView)
             {
+                ShowView = showView;
                 Quest = quest;
                 Header = header;
                 Title = quest.title;
@@ -27,6 +28,7 @@ namespace MyUnityPackage.ProgressionSystem
             public string Title { get; }
             public string Description { get; }
             public IReadOnlyList<RewardSO> Rewards { get; }
+            public bool ShowView { get; }
         }
 
         [Tooltip("The banner (child of the safe area): its height follows the rewards row.")]
@@ -111,10 +113,10 @@ namespace MyUnityPackage.ProgressionSystem
             ServiceLocator.RemoveService<UI_QuestNotifier>(this);
         }
 
-        /// <summary>Announces that a quest was unlocked.</summary>
-        public void ShowQuestUnlocked(Quest quest)
+        /// <summary>Announces that a quest was unlocked. <paramref name="showViewButton"/> false hides the "view" button.</summary>
+        public void ShowQuestUnlocked(Quest quest, bool showViewButton = true)
         {
-            Enqueue(unlockedHeader, quest, quest.description, null);
+            Enqueue(unlockedHeader, quest, quest.description, null, showViewButton);
         }
 
         /// <summary>Announces a completed step (not the last one).</summary>
@@ -123,7 +125,7 @@ namespace MyUnityPackage.ProgressionSystem
             if (!notifyStepCompleted)
                 return;
             Enqueue(stepCompletedHeader, quest,
-                ProgressionText.Format(stepCompletedFormat, quest.currentProgression, quest.maxProgression), null);
+                ProgressionText.Format(stepCompletedFormat, quest.currentProgression, quest.maxProgression), null, true);
         }
 
         /// <summary>Announces a completed quest and its rewards.</summary>
@@ -131,7 +133,7 @@ namespace MyUnityPackage.ProgressionSystem
         {
             if (!notifyQuestCompleted)
                 return;
-            Enqueue(completedHeader, quest, quest.description, quest.rewards);
+            Enqueue(completedHeader, quest, quest.description, quest.rewards, true);
         }
 
         /// <summary>Hides the banner and drops the pending notifications.</summary>
@@ -153,10 +155,10 @@ namespace MyUnityPackage.ProgressionSystem
             manager.ShowQuest(_displayedQuest);
         }
 
-        private void Enqueue(string header, Quest quest, string description, IReadOnlyList<RewardSO> rewards)
+        private void Enqueue(string header, Quest quest, string description, IReadOnlyList<RewardSO> rewards, bool showView)
         {
             MUPLogger.Info("UI_QuestNotifier - " + header + " " + quest.title);
-            _queue.Enqueue(new Notification(header, quest, description, rewards));
+            _queue.Enqueue(new Notification(header, quest, description, rewards, showView));
             TryRun();
         }
 
@@ -196,6 +198,8 @@ namespace MyUnityPackage.ProgressionSystem
             if (headerText != null)
                 headerText.text = ProgressionText.Localize(notification.Header);
             titleText.text = ProgressionText.Localize(notification.Title);
+            if (viewButton != null)
+                viewButton.gameObject.SetActive(notification.ShowView);
             descriptionText.text = ProgressionText.Localize(notification.Description);
 
             bool hasRewards = notification.Rewards != null && notification.Rewards.Count > 0

@@ -41,7 +41,7 @@ Les écrans se retrouvent par le `ServiceLocator` ; chacun est facultatif (`Ques
    - **Appelez `QuestManager.Init()`** quand la scène est prête (par exemple dans le `Start` de votre jeu) : il crée une instance runtime (`Quest`) et une carte d'UI par quête.
    - Ouvrez la liste avec `UI_QuestList.Show()` (par exemple depuis un bouton du HUD).
 3. **Activer**
-   - `QuestManager.ActivateQuest("Quest1")` démarre et annonce la quête. Sans effet si elle est déjà active ou terminée.
+   - `QuestManager.ActivateQuest("Quest1")` démarre et annonce la quête. Sans effet si elle est déjà active ou terminée. `ActivateQuest("Quest1", false)` l'annonce sans le bouton **Voir** (journal pas encore accessible).
    - `Quest.Active(false)` met une quête en pause (ses objectifs cessent de compter).
 4. **Progression**
    - Quand tous les objectifs d'une étape sont terminés, l'étape est arrêtée et la quête passe à la suivante. À la dernière, la quête est complétée et ses récompenses sont données.

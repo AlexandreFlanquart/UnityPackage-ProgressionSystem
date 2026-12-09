@@ -5,6 +5,7 @@
 - `LevelBarUI` waits on events instead of a polled predicate: it plays a gain only while its screen (`CanvasHelper` of a parent `UI_Base`) is shown and the optional `levelUpPopup` is closed, and retries on the screen's `Shown` (Toolkit) or the popup's `Closed`. A screen hidden mid-fill stops it, and it finishes once shown again
 - `LevelBarUI.AnimationFinished` and `IsAnimating`, to chain something after the bar has shown a gain
 - `UI_LevelUpPopup.Closed`, raised once every queued level has been shown
+- `QuestManager.ActivateQuest(id, showViewButton)` / `UI_QuestNotifier.ShowQuestUnlocked(quest, showViewButton)`: `false` hides the notifier's "view" button for that announcement (journal not reachable yet). Defaults to `true`
 - Tooltips on every serialized field of `QuestDataSO`, `QuestStepDataSO`, `ObjectiveDataSO` and `LevelProgressionSO`
 ### Changed
 - A quest completed while a save is restored (`LoadState`, `ResetProgress`) is no longer announced by `UI_QuestNotifier`, like the steps; its rewards are still granted
