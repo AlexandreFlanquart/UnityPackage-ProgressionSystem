@@ -1,5 +1,5 @@
-using System.Collections;
 using System.Collections.Generic;
+using System.Threading;
 using MyUnityPackage.Toolkit;
 using TMPro;
 using UnityEngine;
@@ -7,8 +7,9 @@ using UnityEngine;
 namespace MyUnityPackage.ProgressionSystem
 {
     /// <summary>
-    /// Full-screen popup shown at each level up (queued when several levels are gained at once).
-    /// Shows the new level and its rewards. In Claim mode a Claim button grants them.
+    /// Full-screen popup view for the levels gained: shows each new level and its rewards, one after the other.
+    /// In Claim mode a Claim button grants them. <see cref="Play"/> completes once the popup is closed.
+    /// <para>Driven by an <see cref="XpGainPresenter"/> (Show On Level Up off), or standalone: it then opens by itself at each level up.</para>
     /// </summary>
     public class UI_LevelUpPopup : UI_Base
     {
@@ -42,17 +43,24 @@ namespace MyUnityPackage.ProgressionSystem
         [Tooltip("Seconds before closing by itself when there is nothing to claim (Auto mode, or no reward). 0 = wait for the button.")]
         [SerializeField, Min(0f)] private float autoHideDelay = 3f;
 
+        [Header("Playback")]
+        [Tooltip("On: opens by itself at each level up (standalone). Off: an XpGainPresenter calls Play() after the XP bar.")]
+        [SerializeField] private bool showOnLevelUp = true;
+
         [Tooltip("Sorting order of the screen once nested under @UI: it then draws and receives clicks above lower screens (above every other screen).")]
         [SerializeField] private int sortingOrder = 10;
 
-        private readonly Queue<int> _queue = new Queue<int>();
+        private readonly List<int> _standaloneLevels = new List<int>();
         private LevelManager _manager;
-
-        /// <summary>Raised once every queued level has been shown and the popup is hidden.</summary>
-        public event System.Action Closed;
-        private bool _running;
+        private bool _playing;
         private bool _dismissed;
         private int _currentLevel;
+
+        /// <summary>Raised when the popup closes after showing its levels.</summary>
+        public event System.Action Closed;
+
+        /// <summary>True when the popup opens by itself at each level up.</summary>
+        public bool ShowOnLevelUp => showOnLevelUp;
 
         // Applied again on every Show: Unity drops overrideSorting set while the canvas is disabled.
         private void ApplySorting()
@@ -91,20 +99,8 @@ namespace MyUnityPackage.ProgressionSystem
                 return;
             }
 
-            _manager.OnLevelUp += OnLevelUp;
-        }
-
-        private void OnEnable()
-        {
-            // Level-ups received while the object was disabled are shown now.
-            if (_queue.Count > 0 && !_running)
-                StartCoroutine(ProcessQueue());
-        }
-
-        private void OnDisable()
-        {
-            // The coroutine stops with the object: reset the state so that the next level-up can show again.
-            _running = false;
+            if (showOnLevelUp)
+                _manager.OnLevelUp += OnLevelUp;
         }
 
         private void OnDestroy()
@@ -118,11 +114,66 @@ namespace MyUnityPackage.ProgressionSystem
                 _manager.OnLevelUp -= OnLevelUp;
         }
 
+        /// <summary>
+        /// Shows the given levels one after the other and completes once the popup is closed. Cancelled, the popup
+        /// hides at once. A call made while the popup is open waits for it to close first.
+        /// </summary>
+        public async Awaitable Play(IReadOnlyList<int> levels, CancellationToken cancellationToken = default)
+        {
+            while (_playing)
+                await Awaitable.NextFrameAsync(cancellationToken);
+            if (levels == null || levels.Count == 0)
+                return;
+
+            _playing = true;
+            Show();
+            try
+            {
+                foreach (int level in levels)
+                {
+                    _currentLevel = level;
+                    _dismissed = false;
+                    Setup(level);
+                    if (showSound != null)
+                        showSound.PlayUI();
+
+                    await Animate(true, cancellationToken);
+                    await WaitForDismiss(cancellationToken);
+                    await Animate(false, cancellationToken);
+                }
+            }
+            finally
+            {
+                Hide();
+                _playing = false;
+            }
+
+            Closed?.Invoke();
+        }
+
+        // Standalone: the levels gained meanwhile are shown in the same opening.
         private void OnLevelUp(int level)
         {
-            _queue.Enqueue(level);
-            if (!_running && isActiveAndEnabled)
-                StartCoroutine(ProcessQueue());
+            _standaloneLevels.Add(level);
+            if (!_playing)
+                _ = PlayStandalone();
+        }
+
+        private async Awaitable PlayStandalone()
+        {
+            try
+            {
+                while (_standaloneLevels.Count > 0)
+                {
+                    var levels = new List<int>(_standaloneLevels);
+                    _standaloneLevels.Clear();
+                    await Play(levels, destroyCancellationToken);
+                }
+            }
+            catch (System.OperationCanceledException)
+            {
+                // Destroyed with the scene.
+            }
         }
 
         private void OnClaimClicked()
@@ -134,29 +185,6 @@ namespace MyUnityPackage.ProgressionSystem
         private void OnContinueClicked()
         {
             _dismissed = true;
-        }
-
-        private IEnumerator ProcessQueue()
-        {
-            _running = true;
-            Show();
-
-            while (_queue.Count > 0)
-            {
-                _currentLevel = _queue.Dequeue();
-                _dismissed = false;
-                Setup(_currentLevel);
-                if (showSound != null)
-                    showSound.PlayUI();
-
-                yield return Animate(true);
-                yield return WaitForDismiss();
-                yield return Animate(false);
-            }
-
-            Hide();
-            _running = false;
-            Closed?.Invoke();
         }
 
         private void Setup(int level)
@@ -175,29 +203,26 @@ namespace MyUnityPackage.ProgressionSystem
                 claimButton.gameObject.SetActive(needClaim);
         }
 
-        private IEnumerator WaitForDismiss()
+        private async Awaitable WaitForDismiss(CancellationToken token)
         {
             bool canAutoHide = autoHideDelay > 0f && !(claimButton != null && claimButton.gameObject.activeSelf);
-            float timer = 0f;
-            while (!_dismissed)
+            for (float timer = 0f; !_dismissed; timer += Time.unscaledDeltaTime)
             {
-                timer += Time.unscaledDeltaTime;
                 if (canAutoHide && timer >= autoHideDelay)
-                    break;
-                yield return null;
+                    return;
+                await Awaitable.NextFrameAsync(token);
             }
         }
 
-        private IEnumerator Animate(bool entering)
+        private async Awaitable Animate(bool entering, CancellationToken token)
         {
-            float t = 0f;
-            while (t < 1f)
+            for (float t = 0f; t < 1f; )
             {
                 t += Time.unscaledDeltaTime / animationDuration;
                 float k = Mathf.Clamp01(t);
                 canvasGroup.alpha = entering ? k : 1f - k;
                 card.localScale = Vector3.one * (entering ? scaleCurve.Evaluate(k) : Mathf.Lerp(1f, 0.8f, k));
-                yield return null;
+                await Awaitable.NextFrameAsync(token);
             }
 
             canvasGroup.alpha = entering ? 1f : 0f;

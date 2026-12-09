@@ -1,17 +1,18 @@
 ## [Unreleased]
 ### Added
+- `XpGainPresenter`: plays each XP gain as one sequence — optional intro (`onGainIntro` UnityEvent + `gainIntroDuration`, e.g. an XP icon flying to the bar), `LevelBarUI` fill, then `UI_LevelUpPopup` for the levels gained. `autoPlay` on: plays as soon as the bar's screen is shown; off: waits for `await PlayPending()`, called by the game. Hiding the screen cuts the sequence and keeps the gain pending. `Finished`, `IsPending`; registered in the `ServiceLocator`
+- `LevelBarUI.PlayFill(ct)` (awaitable fill from what it shows to the current progression) and `animateOnXpChange` (on: standalone, animates by itself on each gain)
+- `UI_LevelUpPopup.Play(levels, ct)` (awaitable, completes once closed) and `showOnLevelUp` (on: standalone, opens by itself at each level up); `Closed` event
 - `UI_QuestCompletedPopup`: optional full-screen popup shown by `QuestManager` when a quest is completed during play (title, completion message, rewards, Continue button, queue, `sortingOrder` 60, `autoHideDelay` 0 = wait for the button, `Closed` event)
 - `QuestDataSO.completionMessage` / `Quest.completionMessage`: optional text or localization term shown by that popup (e.g. what to do next)
-- `LevelBarUI` waits on events instead of a polled predicate: it plays a gain only while its screen (`CanvasHelper` of a parent `UI_Base`) is shown and the optional `levelUpPopup` is closed, and retries on the screen's `Shown` (Toolkit) or the popup's `Closed`. A screen hidden mid-fill stops it, and it finishes once shown again
-- `LevelBarUI.AnimationFinished` and `IsAnimating`, to chain something after the bar has shown a gain
-- `UI_LevelUpPopup.Closed`, raised once every queued level has been shown
 - `QuestManager.ActivateQuest(id, showViewButton)` / `UI_QuestNotifier.ShowQuestUnlocked(quest, showViewButton)`: `false` hides the notifier's "view" button for that announcement (journal not reachable yet). Defaults to `true`
 - Tooltips on every serialized field of `QuestDataSO`, `QuestStepDataSO`, `ObjectiveDataSO` and `LevelProgressionSO`
 ### Changed
+- `LevelBarUI` and `UI_LevelUpPopup` are views: the gain order (bar, then popup) belongs to `XpGainPresenter`. The bar no longer waits for its screen or the popup by itself
 - A quest completed while a save is restored (`LoadState`, `ResetProgress`) is no longer announced by `UI_QuestNotifier`, like the steps; its rewards are still granted
 - Needs the Toolkit version that adds `CanvasHelper.Shown` / `Hidden`
-### Deprecated
-- `LevelBarUI.IsCovered`: put the bar under a `UI_Base` screen and set `levelUpPopup`. It still works (polled) while set
+### Removed
+- `LevelBarUI.IsCovered`, `animateFill`, `levelUpPopup`, `AnimationFinished`, `IsAnimating` and the screen wait: use an `XpGainPresenter`
 
 ## [1.0.2] - 2026-12-06
 ### Added

@@ -1,5 +1,5 @@
 using System;
-using System.Collections;
+using System.Threading;
 using MyUnityPackage.Toolkit;
 using TMPro;
 using UnityEngine;
@@ -7,10 +7,9 @@ using UnityEngine;
 namespace MyUnityPackage.ProgressionSystem
 {
     /// <summary>
-    /// XP bar: fill (Image type Filled), level text and XP text. Animates across level ups.
-    /// A gain is played only while the player can see it: the screen holding the bar (the <see cref="CanvasHelper"/>
-    /// of a parent <see cref="UI_Base"/>) is shown and the level-up popup is closed. Otherwise it waits for the
-    /// screen's <see cref="CanvasHelper.Shown"/> or the popup's <see cref="UI_LevelUpPopup.Closed"/>: no polling.
+    /// XP bar view: fill (Image type Filled), level text and XP text. <see cref="PlayFill"/> animates the bar from what it
+    /// shows to the current progression, across the levels crossed.
+    /// <para>Driven by an <see cref="XpGainPresenter"/> (Animate On Xp Change off), or standalone: it then animates by itself on each gain.</para>
     /// </summary>
     public class LevelBarUI : MonoBehaviour
     {
@@ -26,46 +25,34 @@ namespace MyUnityPackage.ProgressionSystem
         [SerializeField] private GameObject claimBadge;
         [SerializeField] private TextMeshProUGUI claimBadgeText;
 
-        [SerializeField] private bool animateFill = true;
+        [Header("Fill")]
+        [Tooltip("On: the bar animates by itself on each XP gain (standalone). Off: an XpGainPresenter calls PlayFill().")]
+        [SerializeField] private bool animateOnXpChange = true;
         [Tooltip("Fill units per second (1 = a full bar per second).")]
         [SerializeField, Min(0.1f)] private float fillSpeed = 1.5f;
         [Tooltip("A fill never lasts less than this, so that a small gain stays visible.")]
         [SerializeField, Min(0f)] private float minFillDuration = 0.6f;
-        [Tooltip("Pause before the bar starts rising.")]
-        [SerializeField, Min(0f)] private float startDelay = 0.3f;
-
-        [Header("Visibility (optional)")]
-        [Tooltip("Level-up popup of the scene: the bar waits until it is closed before rising, so the level is announced first. " +
-                 "Empty: the bar does not wait for it.")]
-        [SerializeField] private UI_LevelUpPopup levelUpPopup;
 
         [Header("Feedback (optional)")]
         [Tooltip("Scaled up and back when the bar finishes rising and at each level crossed.")]
         [SerializeField] private RectTransform pulseTarget;
+        [Tooltip("Extra scale at the top of the pulse (0.12 = +12%).")]
         [SerializeField, Min(0f)] private float pulseScale = 0.12f;
+        [Tooltip("Duration of one pulse, in seconds.")]
         [SerializeField, Min(0.05f)] private float pulseDuration = 0.3f;
         [Tooltip("Played when the bar starts rising.")]
         [SerializeField] private SoundSO gainSound;
 
         private LevelManager _manager;
-        private CanvasHelper _screen;
         private int _displayedLevel;
-        private Coroutine _animation;
         private int _displayedXp;
-        private bool _pending;
+        private CancellationTokenSource _standaloneFill;
 
-        /// <summary>Raised when the bar has finished showing a gain (filled, levels crossed, pulse done).</summary>
-        public event Action AnimationFinished;
+        /// <summary>True when the bar animates by itself on each gain (standalone).</summary>
+        public bool AnimatesOnXpChange => animateOnXpChange;
 
-        /// <summary>True while a gain is being shown or waits to be shown (screen hidden, popup open).</summary>
-        public bool IsAnimating => _animation != null || _pending;
-
-        /// <summary>
-        /// Legacy: set by the game to hold the animation while it returns true (polled). Prefer putting the bar under a
-        /// <see cref="UI_Base"/> screen and setting <see cref="levelUpPopup"/>: the bar then waits on their events.
-        /// </summary>
-        [Obsolete("Put the bar under a UI_Base screen and set Level Up Popup: the bar waits on their events instead.")]
-        public Func<bool> IsCovered { get; set; }
+        /// <summary>True when the bar shows less XP than the progression holds.</summary>
+        public bool IsBehind => _manager != null && _displayedXp != _manager.TotalXp;
 
         private void Start()
         {
@@ -79,44 +66,14 @@ namespace MyUnityPackage.ProgressionSystem
             _manager.OnXpChanged += OnXpChanged;
             _manager.OnStateLoaded += Refresh;
             _manager.OnPendingClaimsChanged += RefreshClaimBadge;
-
-            _screen = GetComponentInParent<CanvasHelper>(true);
-            if (_screen != null)
-            {
-                _screen.Shown += PlayPending;
-                _screen.Hidden += OnScreenHidden;
-            }
-            if (levelUpPopup != null)
-                levelUpPopup.Closed += PlayPending;
-
             Refresh();
         }
 
-        private void OnEnable()
-        {
-            // A gain whose animation was cut by a disable is played now.
-            if (_manager != null && animateFill && _manager.TotalXp != _displayedXp)
-            {
-                _pending = true;
-                PlayPending();
-            }
-        }
-
-        private void OnDisable()
-        {
-            StopAnimation();
-        }
+        private void OnDisable() => StopStandaloneFill();
 
         private void OnDestroy()
         {
-            if (_screen != null)
-            {
-                _screen.Shown -= PlayPending;
-                _screen.Hidden -= OnScreenHidden;
-            }
-            if (levelUpPopup != null)
-                levelUpPopup.Closed -= PlayPending;
-
+            StopStandaloneFill();
             if (_manager == null)
                 return;
             _manager.OnXpChanged -= OnXpChanged;
@@ -124,18 +81,94 @@ namespace MyUnityPackage.ProgressionSystem
             _manager.OnPendingClaimsChanged -= RefreshClaimBadge;
         }
 
-        /// <summary>Shows the current level without animation (also after a language change).</summary>
+        /// <summary>Shows the current progression without animation (also after a language change).</summary>
         public void Refresh()
         {
             if (_manager == null)
                 return;
-            StopAnimation();
-            _pending = false;
+            StopStandaloneFill();
             _displayedLevel = _manager.Level;
             _displayedXp = _manager.TotalXp;
             SetFill(_manager.Progress01);
             SetTexts();
+            ResetPulse();
             RefreshClaimBadge(_manager.PendingClaimCount);
+        }
+
+        /// <summary>
+        /// Fills the bar from what it shows to the current progression: up to the end of each level crossed, then to the
+        /// current XP, with a pulse at each level and at the end. XP gained meanwhile is included. Cancelled, the bar stays
+        /// where it is and the next call goes on from there.
+        /// </summary>
+        public async Awaitable PlayFill(CancellationToken cancellationToken = default)
+        {
+            if (!IsBehind)
+                return;
+
+            try
+            {
+                if (gainSound != null && _manager.TotalXp > _displayedXp)
+                    gainSound.PlayUI();
+
+                do
+                {
+                    int targetXp = _manager.TotalXp;
+
+                    while (_displayedLevel < _manager.Level)
+                    {
+                        await FillTo(1f, cancellationToken);
+                        _displayedLevel++;
+                        SetFill(0f);
+                        SetLevelText();
+                        await Pulse(cancellationToken);
+                    }
+
+                    await FillTo(_manager.Progress01, cancellationToken);
+                    _displayedXp = targetXp;
+                }
+                while (IsBehind);
+
+                SetXpText();
+                await Pulse(cancellationToken);
+            }
+            finally
+            {
+                ResetPulse();
+            }
+        }
+
+        private void OnXpChanged(int xpInLevel, int xpToNext)
+        {
+            if (!animateOnXpChange)
+                return;
+            if (!isActiveAndEnabled)
+            {
+                Refresh();
+                return;
+            }
+
+            StopStandaloneFill();
+            _standaloneFill = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
+            _ = PlayStandaloneFill(_standaloneFill.Token);
+        }
+
+        private async Awaitable PlayStandaloneFill(CancellationToken token)
+        {
+            try
+            {
+                await PlayFill(token);
+            }
+            catch (OperationCanceledException)
+            {
+                // A newer gain or a disable took over.
+            }
+        }
+
+        private void StopStandaloneFill()
+        {
+            _standaloneFill?.Cancel();
+            _standaloneFill?.Dispose();
+            _standaloneFill = null;
         }
 
         private void RefreshClaimBadge(int pending)
@@ -146,123 +179,36 @@ namespace MyUnityPackage.ProgressionSystem
                 claimBadgeText.text = pending.ToString();
         }
 
-        private void OnXpChanged(int xpInLevel, int xpToNext)
-        {
-            if (!animateFill || !isActiveAndEnabled)
-            {
-                Refresh();
-                return;
-            }
-
-            StopAnimation();
-            _pending = true;
-            PlayPending();
-        }
-
-        // Starts the waiting gain if the player can see the bar; otherwise the next Shown / Closed retries.
-        private void PlayPending()
-        {
-            if (!_pending || _animation != null || !isActiveAndEnabled || !CanBeSeen())
-                return;
-
-            _animation = StartCoroutine(Animate());
-        }
-
-        // Hidden while rising: stop where it is and finish once the screen is shown again.
-        private void OnScreenHidden()
-        {
-            if (_animation == null)
-                return;
-            StopAnimation();
-            _pending = true;
-        }
-
-#pragma warning disable CS0618 // IsCovered is kept for the games that still set it.
-        private bool CanBeSeen() =>
-            (_screen == null || _screen.IsVisible)
-            && (levelUpPopup == null || !levelUpPopup.IsVisible)
-            && (IsCovered == null || !IsCovered());
-
-        private IEnumerator Animate()
-        {
-            // Legacy path: the game's predicate is polled until nothing hides the bar.
-            if (IsCovered != null)
-            {
-                do
-                {
-                    yield return null;
-                    while (IsCovered()) yield return null;
-                    yield return new WaitForSecondsRealtime(startDelay);
-                }
-                while (IsCovered());
-            }
-            else
-            {
-                yield return new WaitForSecondsRealtime(startDelay);
-                // A screen may have opened right after the XP was given: wait for its events again.
-                if (!CanBeSeen())
-                {
-                    _animation = null;
-                    yield break;
-                }
-            }
-#pragma warning restore CS0618
-
-            _pending = false;
-            if (gainSound != null && _manager.TotalXp > _displayedXp)
-                gainSound.PlayUI();
-
-            // Fill up to the end of each level crossed, then restart from 0.
-            while (_displayedLevel < _manager.Level)
-            {
-                yield return FillTo(1f);
-                _displayedLevel++;
-                SetFill(0f);
-                SetLevelText();
-                yield return Pulse();
-            }
-
-            yield return FillTo(_manager.Progress01);
-            _displayedXp = _manager.TotalXp;
-            SetXpText();
-            yield return Pulse();
-            _animation = null;
-            AnimationFinished?.Invoke();
-        }
-
-        private IEnumerator FillTo(float target)
+        private async Awaitable FillTo(float target, CancellationToken token)
         {
             float from = fill.fillAmount;
             if (Mathf.Approximately(from, target))
-                yield break;
+                return;
 
             float duration = Mathf.Max(minFillDuration, Mathf.Abs(target - from) / fillSpeed);
             for (float t = Time.unscaledDeltaTime; t < duration; t += Time.unscaledDeltaTime)
             {
                 SetFill(Mathf.SmoothStep(from, target, t / duration));
-                yield return null;
+                await Awaitable.NextFrameAsync(token);
             }
             SetFill(target);
         }
 
-        private IEnumerator Pulse()
+        private async Awaitable Pulse(CancellationToken token)
         {
             if (pulseTarget == null)
-                yield break;
+                return;
 
             for (float t = 0f; t < pulseDuration; t += Time.unscaledDeltaTime)
             {
                 pulseTarget.localScale = Vector3.one * (1f + pulseScale * Mathf.Sin(Mathf.PI * t / pulseDuration));
-                yield return null;
+                await Awaitable.NextFrameAsync(token);
             }
             pulseTarget.localScale = Vector3.one;
         }
 
-        private void StopAnimation()
+        private void ResetPulse()
         {
-            if (_animation != null)
-                StopCoroutine(_animation);
-            _animation = null;
             if (pulseTarget != null)
                 pulseTarget.localScale = Vector3.one;
         }
