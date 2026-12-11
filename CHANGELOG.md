@@ -6,6 +6,7 @@
 - `UI_QuestCompletedPopup`: optional full-screen popup shown by `QuestManager` when a quest is completed during play (title, completion message, rewards, Continue button, queue, `sortingOrder` 60, `autoHideDelay` 0 = wait for the button, `Closed` event)
 - `QuestDataSO.completionMessage` / `Quest.completionMessage`: optional text or localization term shown by that popup (e.g. what to do next)
 - `QuestManager.ActivateQuest(id, showViewButton)` / `UI_QuestNotifier.ShowQuestUnlocked(quest, showViewButton)`: `false` hides the notifier's "view" button for that announcement (journal not reachable yet). Defaults to `true`
+- `UI_QuestTracker` collapse: a compact panel (title and step count) next to the full one; a click on either switches to the other. Optional fields `expandedPanel`, `collapsedPanel`, `collapseButton`, `expandButton`, `collapsedTitleText`, `collapsedProgressText`, `startCollapsed`; `SetCollapsed`, `ToggleCollapsed`, `IsCollapsed`, `CollapsedChanged`. The state is kept when the tracked quest changes and is not saved. The prefab ships with the compact panel (`Collapsed - Panel`)
 - Tooltips on every serialized field of `QuestDataSO`, `QuestStepDataSO`, `ObjectiveDataSO` and `LevelProgressionSO`
 ### Changed
 - `LevelBarUI` and `UI_LevelUpPopup` are views: the gain order (bar, then popup) belongs to `XpGainPresenter`. The bar no longer waits for its screen or the popup by itself

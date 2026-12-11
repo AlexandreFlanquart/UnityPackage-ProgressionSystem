@@ -1,6 +1,8 @@
+using System;
 using MyUnityPackage.Toolkit;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace MyUnityPackage.ProgressionSystem
 {
@@ -16,10 +18,49 @@ namespace MyUnityPackage.ProgressionSystem
         [SerializeField] private GameObject objectiveTemplate;
         [SerializeField] private Transform objectiveContainer;
 
+        [Header("Collapse (optional)")]
+        [Tooltip("Full tracker (title, description, objectives), shown while expanded.")]
+        [SerializeField] private GameObject expandedPanel;
+        [Tooltip("Compact tracker (title and progression), shown while collapsed.")]
+        [SerializeField] private GameObject collapsedPanel;
+        [Tooltip("Clicking it collapses the tracker. Usually on the expanded panel.")]
+        [SerializeField] private Button collapseButton;
+        [Tooltip("Clicking it expands the tracker. Usually on the collapsed panel.")]
+        [SerializeField] private Button expandButton;
+        [Tooltip("Quest title on the collapsed panel.")]
+        [SerializeField] private TextMeshProUGUI collapsedTitleText;
+        [Tooltip("Step count (\"1 / 3\") on the collapsed panel.")]
+        [SerializeField] private TextMeshProUGUI collapsedProgressText;
+        [Tooltip("Start with the collapsed panel instead of the full one.")]
+        [SerializeField] private bool startCollapsed;
+
         [Tooltip("Sorting order of the screen once nested under @UI: it then draws and receives clicks above lower screens (HUD overlay, below the screens).")]
         [SerializeField] private int sortingOrder = 3;
 
         private Quest _trackedQuest;
+
+        /// <summary>True while the compact panel is shown instead of the full one.</summary>
+        public bool IsCollapsed { get; private set; }
+
+        /// <summary>Raised when the tracker is collapsed (true) or expanded (false) after it was set up.</summary>
+        public event Action<bool> CollapsedChanged;
+
+        /// <summary>Switches between the compact and the full panel. Kept when the tracked quest changes.</summary>
+        public void SetCollapsed(bool collapsed)
+        {
+            if (IsCollapsed == collapsed) return;
+            IsCollapsed = collapsed;
+            ApplyCollapsed();
+            CollapsedChanged?.Invoke(collapsed);
+        }
+
+        public void ToggleCollapsed() => SetCollapsed(!IsCollapsed);
+
+        private void ApplyCollapsed()
+        {
+            if (expandedPanel != null) expandedPanel.SetActive(!IsCollapsed);
+            if (collapsedPanel != null) collapsedPanel.SetActive(IsCollapsed);
+        }
 
         // Applied again on every Show: Unity drops overrideSorting set while the canvas is disabled.
         private void ApplySorting()
@@ -40,10 +81,17 @@ namespace MyUnityPackage.ProgressionSystem
             base.Awake();
             ApplySorting();
             ServiceLocator.AddService<UI_QuestTracker>(gameObject, replaceExisting: true);
+
+            if (collapseButton != null) collapseButton.onClick.AddListener(ToggleCollapsed);
+            if (expandButton != null) expandButton.onClick.AddListener(ToggleCollapsed);
+            IsCollapsed = startCollapsed;
+            ApplyCollapsed();
         }
 
         private void OnDestroy()
         {
+            if (collapseButton != null) collapseButton.onClick.RemoveListener(ToggleCollapsed);
+            if (expandButton != null) expandButton.onClick.RemoveListener(ToggleCollapsed);
             if (_trackedQuest != null)
                 _trackedQuest.OnProgressionChanged -= Refresh;
             ServiceLocator.RemoveService<UI_QuestTracker>(this);
@@ -61,14 +109,17 @@ namespace MyUnityPackage.ProgressionSystem
                 titleText.text = ProgressionText.Localize(quest.title);
             if (descriptionText != null)
                 descriptionText.text = ProgressionText.Localize(quest.description);
+            if (collapsedTitleText != null)
+                collapsedTitleText.text = ProgressionText.Localize(quest.title);
             Refresh();
         }
 
         // Called at setup and each time a step is completed.
         private void Refresh()
         {
-            if (progressionText != null)
-                progressionText.text = $"{_trackedQuest.currentProgression} / {_trackedQuest.maxProgression}";
+            string progression = $"{_trackedQuest.currentProgression} / {_trackedQuest.maxProgression}";
+            if (progressionText != null) progressionText.text = progression;
+            if (collapsedProgressText != null) collapsedProgressText.text = progression;
             if (objectiveTemplate != null && objectiveContainer != null)
                 ObjectiveUI.Populate(objectiveTemplate, objectiveContainer, _trackedQuest);
         }
