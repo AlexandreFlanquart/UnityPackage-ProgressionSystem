@@ -21,6 +21,9 @@ namespace MyUnityPackage.ProgressionSystem
         public List<QuestStep> steps { get; private set; }
         public IReadOnlyList<RewardSO> rewards { get; private set; }
         public bool isCompleted => currentProgression >= maxProgression;
+
+        /// <summary>True when the quest is on the given step (0 = first) and not completed.</summary>
+        public bool IsOnStep(int stepIndex) => !isCompleted && currentProgression == stepIndex;
         public bool isActive { get; private set; } = false;
         public bool isTracked { get; private set; } = false;
 

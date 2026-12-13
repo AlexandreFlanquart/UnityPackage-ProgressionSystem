@@ -18,6 +18,22 @@ namespace MyUnityPackage.ProgressionSystem
         [SerializeField] private GameObject objectiveTemplate;
         [SerializeField] private Transform objectiveContainer;
 
+        [Serializable]
+        private struct StepPanel
+        {
+            [Tooltip("Index of the quest step (0 = first) during which the panel is shown.")]
+            [SerializeField, Min(0)] private int stepIndex;
+            [Tooltip("Panel shown while the tracked quest is on that step, hidden otherwise. Put one under the expanded panel and one under the collapsed panel to cover both states.")]
+            [SerializeField] private GameObject panel;
+
+            public int StepIndex => stepIndex;
+            public GameObject Panel => panel;
+        }
+
+        [Header("Step panels (optional)")]
+        [Tooltip("Panels tied to a step of the tracked quest. Several entries may share a step. A step without entry shows none; a completed quest shows none.")]
+        [SerializeField] private StepPanel[] stepPanels;
+
         [Header("Collapse (optional)")]
         [Tooltip("Full tracker (title, description, objectives), shown while expanded.")]
         [SerializeField] private GameObject expandedPanel;
@@ -117,6 +133,10 @@ namespace MyUnityPackage.ProgressionSystem
         // Called at setup and each time a step is completed.
         private void Refresh()
         {
+            if (stepPanels != null)
+                foreach (StepPanel entry in stepPanels)
+                    if (entry.Panel != null) entry.Panel.SetActive(_trackedQuest.IsOnStep(entry.StepIndex));
+
             string progression = $"{_trackedQuest.currentProgression} / {_trackedQuest.maxProgression}";
             if (progressionText != null) progressionText.text = progression;
             if (collapsedProgressText != null) collapsedProgressText.text = progression;

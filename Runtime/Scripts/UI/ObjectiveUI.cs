@@ -12,6 +12,9 @@ namespace MyUnityPackage.ProgressionSystem
         [Tooltip("Optional. Image (type Filled) showing the objective progression.")]
         [SerializeField] private UnityEngine.UI.Image progressFill;
 
+        [Tooltip("Hides the count and the progress bar when the objective needs a single action (max = 1): the row then shows its text only.")]
+        [SerializeField] private bool hideCountIfSingle;
+
         private IQuestObjective _objective;
 
         /// <summary>
@@ -62,6 +65,13 @@ namespace MyUnityPackage.ProgressionSystem
         public void UpdateProgression(int count, int max)
         {
             countText.text = count + " / " + max;
+            if (hideCountIfSingle && max <= 1)
+            {
+                countText.gameObject.SetActive(false);
+                if (progressFill != null) progressFill.gameObject.SetActive(false);
+                return;
+            }
+
             if (progressFill != null)
                 progressFill.fillAmount = max > 0 ? (float)count / max : 0f;
         }

@@ -55,6 +55,33 @@ public class QuestTests
     }
 
     [Test]
+    public void IsOnStep_IsTrueOnlyDuringThatStep()
+    {
+        var first = new FakeObjective();
+        var quest = NewQuest(Step(first), Step(new FakeObjective()));
+        quest.Active(true);
+
+        Assert.IsTrue(quest.IsOnStep(0));
+        Assert.IsFalse(quest.IsOnStep(1));
+
+        first.Hit();
+
+        Assert.IsFalse(quest.IsOnStep(0));
+        Assert.IsTrue(quest.IsOnStep(1));
+    }
+
+    [Test]
+    public void IsOnStep_CompletedQuest_IsFalse()
+    {
+        var o = new FakeObjective();
+        var quest = NewQuest(Step(o));
+        quest.Active(true);
+        o.Hit();
+
+        Assert.IsFalse(quest.IsOnStep(0));
+    }
+
+    [Test]
     public void Reset_ActiveQuest_StopsObjectives()
     {
         var o = new FakeObjective();
