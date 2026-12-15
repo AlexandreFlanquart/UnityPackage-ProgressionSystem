@@ -13,8 +13,9 @@ namespace MyUnityPackage.ProgressionSystem
     {
         private readonly struct Notification
         {
-            public Notification(string header, Quest quest, string description, IReadOnlyList<RewardSO> rewards, bool showView)
+            public Notification(string header, Quest quest, string description, IReadOnlyList<RewardSO> rewards, bool showView, SoundSO sound)
             {
+                Sound = sound;
                 ShowView = showView;
                 Quest = quest;
                 Header = header;
@@ -29,6 +30,7 @@ namespace MyUnityPackage.ProgressionSystem
             public string Description { get; }
             public IReadOnlyList<RewardSO> Rewards { get; }
             public bool ShowView { get; }
+            public SoundSO Sound { get; }
         }
 
         [Tooltip("The banner (child of the safe area): its height follows the rewards row.")]
@@ -43,6 +45,8 @@ namespace MyUnityPackage.ProgressionSystem
 
         [Header("Events")]
         [SerializeField] private string unlockedHeader = "Nouvelle quête !";
+        [Tooltip("Optional. Played when the banner announcing a new quest appears.")]
+        [SerializeField] private SoundSO unlockedSound;
         [SerializeField] private bool notifyStepCompleted = true;
         [SerializeField] private string stepCompletedHeader = "Étape terminée !";
         [Tooltip("{0} = steps done, {1} = total steps.")]
@@ -116,7 +120,7 @@ namespace MyUnityPackage.ProgressionSystem
         /// <summary>Announces that a quest was unlocked. <paramref name="showViewButton"/> false hides the "view" button.</summary>
         public void ShowQuestUnlocked(Quest quest, bool showViewButton = true)
         {
-            Enqueue(unlockedHeader, quest, quest.description, null, showViewButton);
+            Enqueue(unlockedHeader, quest, quest.description, null, showViewButton, unlockedSound);
         }
 
         /// <summary>Announces a completed step (not the last one).</summary>
@@ -155,10 +159,10 @@ namespace MyUnityPackage.ProgressionSystem
             manager.ShowQuest(_displayedQuest);
         }
 
-        private void Enqueue(string header, Quest quest, string description, IReadOnlyList<RewardSO> rewards, bool showView)
+        private void Enqueue(string header, Quest quest, string description, IReadOnlyList<RewardSO> rewards, bool showView, SoundSO sound = null)
         {
             MUPLogger.Info("UI_QuestNotifier - " + header + " " + quest.title);
-            _queue.Enqueue(new Notification(header, quest, description, rewards, showView));
+            _queue.Enqueue(new Notification(header, quest, description, rewards, showView, sound));
             TryRun();
         }
 
@@ -211,6 +215,8 @@ namespace MyUnityPackage.ProgressionSystem
             banner.sizeDelta = new Vector2(banner.sizeDelta.x, hasRewards ? heightWithRewards : heightWithoutRewards);
 
             banner.gameObject.SetActive(true);
+            if (notification.Sound != null)
+                notification.Sound.PlayUI();
         }
 
         private IEnumerator Animate(bool entering)
