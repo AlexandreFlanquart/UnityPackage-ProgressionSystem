@@ -15,6 +15,7 @@
 - `LevelBarUI` and `UI_LevelUpPopup` are views: the gain order (bar, then popup) belongs to `XpGainPresenter`. The bar no longer waits for its screen or the popup by itself
 - A quest completed while a save is restored (`LoadState`, `ResetProgress`) is no longer announced by `UI_QuestNotifier`, like the steps; its rewards are still granted
 - Needs the Toolkit version that adds `CanvasHelper.Shown` / `Hidden`
+- **Breaking:** the UI prefabs (`UI_QuestPanel`, `UI_QuestNotifier`, `UI_QuestTracker`, `UI_LevelUpPopup`, `LevelBarUI`, `LevelTrackUI`, `QuestUITemplate`) moved from `Runtime/Prefabs` to `Samples~/Prefabs`, GUIDs unchanged. They are starting points to import with the sample and keep as standalone prefabs in the game, not prefabs to inherit from. A project that has prefab variants of the old package prefabs must flatten them first (Prefab > Unpack Completely, saved over the same asset keeps its GUID)
 ### Removed
 - `UI_QuestDetails` and its prefab: merged into `UI_QuestPanel`. `QuestManager.ShowQuestDetails`, `HideQuestDetails`, `ShowExtendedQuestUI` and `HideExtendedQuestUI` are obsolete and forward to the panel. `QuestUI.openDetailsOnHover` is gone: a tap selects the quest, there is no hover mode
 - `LevelBarUI.IsCovered`, `animateFill`, `levelUpPopup`, `AnimationFinished`, `IsAnimating` and the screen wait: use an `XpGainPresenter`

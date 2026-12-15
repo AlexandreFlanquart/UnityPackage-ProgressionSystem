@@ -16,7 +16,7 @@
   "samples": [
     {
       "displayName": "Quests and levels",
-      "description": "Two scenes: SampleScene (quests) and LevelSample (levels, rewards and quests working together).",
+      "description": "Two scenes: SampleScene (quests) and LevelSample (levels, rewards and quests working together), plus the UI prefabs to copy into your project.",
       "path": "Samples~"
     }
   ],

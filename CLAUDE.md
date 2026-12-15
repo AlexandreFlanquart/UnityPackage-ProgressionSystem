@@ -20,9 +20,10 @@ Runtime/Scripts/
 ├── Rewards/                                          RewardSO, XpRewardSO
 ├── ScriptableObjects/                                QuestDataSO, QuestStepDataSO, ObjectiveDataSO (IsValid + OnValidate)
 └── UI/                                               écrans UI_*, widgets (QuestUI, ObjectiveUI), Levels/ (LevelBarUI, LevelTrackUI, RewardItemUI, UI_LevelUpPopup)
-Runtime/Prefabs/    un prefab par écran (UI_*) + widgets ; Runtime/Sprites/ProgressFill.png
+Runtime/Sprites/    ProgressFill.png
 Tests/Editor/       LevelProgressionTests, QuestTests
 Samples~/           SampleScene (quêtes) et LevelSample (niveaux + quêtes) — renommé en Samples/ pour l'éditer
+Samples~/Prefabs/   un prefab par écran (UI_*) + widgets : copiés dans les projets (jamais de variants), les GUID des scènes de sample pointent dessus
 ```
 
 ## Règles du package

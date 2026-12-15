@@ -36,7 +36,8 @@ Les écrans se retrouvent par le `ServiceLocator` ; chacun est facultatif (`Ques
    - Nouveaux types d'objectifs : dérivez `ObjectiveDataSO` (données) et `ObjectiveBase` (runtime : `Start` s'abonne aux événements du jeu, `Stop` s'en désabonne).
    - Une quête invalide (identifiant vide ou en double, aucune étape, étape sans objectif) est **ignorée au chargement** avec un message dans la console ; l'inspecteur affiche un avertissement dès l'édition.
 2. **Mettre en place**
-   - Placez les prefabs `UI_QuestPanel`, `UI_QuestNotifier`, `UI_QuestTracker` sous `@UI`.
+   - Les prefabs d'écran ne sont pas dans `Runtime` : ils sont fournis dans le sample **Quests and levels** (`Prefabs/`). Importez-le (Package Manager > Samples > Import) puis **utilisez les copies** dans votre projet : un prefab de package en lecture seule obligerait à des variants dont les overrides se perdent. Gardez-les comme prefabs autonomes et adaptez-les à votre direction artistique.
+   - Placez `UI_QuestPanel`, `UI_QuestNotifier`, `UI_QuestTracker` sous `@UI`.
    - Placez un `QuestManager` (dans `Managers`) et renseignez sa liste `quests` : les `QuestDataSO` à charger. Si elle est vide, tous les `QuestDataSO` de `Resources/Quest/QuestSO` sont chargés.
    - **Appelez `QuestManager.Init()`** quand la scène est prête (par exemple dans le `Start` de votre jeu) : il crée une instance runtime (`Quest`) et une carte d'UI par quête.
    - Ouvrez le journal avec `UI_QuestPanel.Show()` (par exemple depuis un bouton du HUD).
@@ -109,7 +110,7 @@ Sans cela, une quête rejouée après relance redonne ses récompenses. Si vous 
 
 ## Localisation
 
-Optionnelle, comme dans le Toolkit : avec **I2 Localization** installé (define `I2LOC_PRESENT` posé par l'asmdef), les textes construits par le code sont traduits : le texte est utilisé comme terme I2 (titres et descriptions de quêtes et d'objectifs, noms de récompenses, formats, en-têtes). Un terme inconnu, ou l'absence d'I2, laisse le texte tel quel. Les libellés statiques des prefabs se traduisent avec le composant `Localize` d'I2 sur une variante de prefab. La langue est lue au moment où l'écran est rempli.
+Optionnelle, comme dans le Toolkit : avec **I2 Localization** installé (define `I2LOC_PRESENT` posé par l'asmdef), les textes construits par le code sont traduits : le texte est utilisé comme terme I2 (titres et descriptions de quêtes et d'objectifs, noms de récompenses, formats, en-têtes). Un terme inconnu, ou l'absence d'I2, laisse le texte tel quel. Les libellés statiques des prefabs se traduisent avec le composant `Localize` d'I2 sur le prefab copié dans votre projet. La langue est lue au moment où l'écran est rempli.
 
 Si I2 est sous `Assets` sans définition d'assembly, le package ne peut pas l'appeler : le jeu fournit la traduction avec `ProgressionText.Translator = terme => LocalizationManager.GetTranslation(terme);`.
 
@@ -117,7 +118,7 @@ Si I2 est sous `Assets` sans définition d'assembly, le package ne peut pas l'ap
 
 ## Samples
 
-Importez le sample **Quests and levels** :
+Importez le sample **Quests and levels** : il contient aussi les prefabs d'UI (`Prefabs/` : `UI_QuestPanel`, `UI_QuestNotifier`, `UI_QuestTracker`, `UI_LevelUpPopup`, `LevelBarUI`, `LevelTrackUI`, `QuestUITemplate`), à copier dans votre projet comme point de départ.
 - **SampleScene** : les quêtes (liste, détail, suivi, notifications) avec des boutons pour ramasser des pièces et tuer des monstres. Les récompenses vont au `LevelManager` et au portefeuille, sans UI de niveau.
 - **LevelSample** : niveaux, récompenses et quêtes ensemble : +XP, bascule Auto / Manuel, réinitialisation, pastille de récompenses, piste de niveaux. Terminer `Quest1` donne 50 XP et 100 pièces. Rien n'est sauvegardé : tout repart de zéro à chaque lancement.
 
