@@ -11,10 +11,12 @@
 - `UI_QuestTracker` collapse: a compact panel (title and step count) next to the full one; a click on either switches to the other. Optional fields `expandedPanel`, `collapsedPanel`, `collapseButton`, `expandButton`, `collapsedTitleText`, `collapsedProgressText`, `startCollapsed`; `SetCollapsed`, `ToggleCollapsed`, `IsCollapsed`, `CollapsedChanged`. The state is kept when the tracked quest changes and is not saved. The prefab ships with the compact panel (`Collapsed - Panel`)
 - Tooltips on every serialized field of `QuestDataSO`, `QuestStepDataSO`, `ObjectiveDataSO` and `LevelProgressionSO`
 ### Changed
+- The quest list and the quest details are one screen, `UI_QuestPanel` (formerly `UI_QuestList`, same GUID): the details area is filled with the quest selected in the list, side by side. A tap on a card selects it, `QuestUI.selectedImage` marks it, `UI_QuestPanel.Select` / `ClearSelection` / `SelectedQuest`, optional `detailsRoot`. `QuestManager.ShowQuest` opens the journal on a quest. The prefabs `UI_QuestList` and `UI_QuestDetails` become `UI_QuestPanel`
 - `LevelBarUI` and `UI_LevelUpPopup` are views: the gain order (bar, then popup) belongs to `XpGainPresenter`. The bar no longer waits for its screen or the popup by itself
 - A quest completed while a save is restored (`LoadState`, `ResetProgress`) is no longer announced by `UI_QuestNotifier`, like the steps; its rewards are still granted
 - Needs the Toolkit version that adds `CanvasHelper.Shown` / `Hidden`
 ### Removed
+- `UI_QuestDetails` and its prefab: merged into `UI_QuestPanel`. `QuestManager.ShowQuestDetails`, `HideQuestDetails`, `ShowExtendedQuestUI` and `HideExtendedQuestUI` are obsolete and forward to the panel. `QuestUI.openDetailsOnHover` is gone: a tap selects the quest, there is no hover mode
 - `LevelBarUI.IsCovered`, `animateFill`, `levelUpPopup`, `AnimationFinished`, `IsAnimating` and the screen wait: use an `XpGainPresenter`
 
 ## [1.0.2] - 2026-12-06

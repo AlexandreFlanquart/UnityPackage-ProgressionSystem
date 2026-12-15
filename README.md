@@ -22,7 +22,7 @@ Système de progression pour les jeux Unity : **quêtes** (étapes, objectifs, r
 | `Quest`, `QuestStep`, `ObjectiveBase` | Logique runtime, testée en EditMode. |
 | `QuestManager` | Charge les quêtes, les active, donne les récompenses, pilote les écrans. |
 | `LevelProgressionSO`, `LevelProgression`, `LevelManager` | Niveaux, XP et récompenses de niveau. |
-| **Écrans** `UI_QuestList`, `UI_QuestDetails`, `UI_QuestNotifier`, `UI_QuestTracker`, `UI_QuestCompletedPopup`, `UI_LevelUpPopup` | Héritent de `UI_Base` : affichés par `Show()` / `Hide()`, un prefab `UI_<Nom>` chacun (Canvas + CanvasGroup + CanvasHelper, `BG - Image`, `SafeArea`). |
+| **Écrans** `UI_QuestPanel`, `UI_QuestNotifier`, `UI_QuestTracker`, `UI_QuestCompletedPopup`, `UI_LevelUpPopup` | Héritent de `UI_Base` : affichés par `Show()` / `Hide()`, un prefab `UI_<Nom>` chacun (Canvas + CanvasGroup + CanvasHelper, `BG - Image`, `SafeArea`). |
 | **Widgets** `QuestUI` (carte), `LevelBarUI`, `LevelTrackUI`, `RewardItemUI`, `ObjectiveUI` | Éléments placés dans le HUD ou dans un écran. |
 
 Les écrans se retrouvent par le `ServiceLocator` ; chacun est facultatif (`QuestManager` ignore un écran absent).
@@ -36,10 +36,10 @@ Les écrans se retrouvent par le `ServiceLocator` ; chacun est facultatif (`Ques
    - Nouveaux types d'objectifs : dérivez `ObjectiveDataSO` (données) et `ObjectiveBase` (runtime : `Start` s'abonne aux événements du jeu, `Stop` s'en désabonne).
    - Une quête invalide (identifiant vide ou en double, aucune étape, étape sans objectif) est **ignorée au chargement** avec un message dans la console ; l'inspecteur affiche un avertissement dès l'édition.
 2. **Mettre en place**
-   - Placez les prefabs `UI_QuestList`, `UI_QuestDetails`, `UI_QuestNotifier`, `UI_QuestTracker` sous `@UI`.
+   - Placez les prefabs `UI_QuestPanel`, `UI_QuestNotifier`, `UI_QuestTracker` sous `@UI`.
    - Placez un `QuestManager` (dans `Managers`) et renseignez sa liste `quests` : les `QuestDataSO` à charger. Si elle est vide, tous les `QuestDataSO` de `Resources/Quest/QuestSO` sont chargés.
    - **Appelez `QuestManager.Init()`** quand la scène est prête (par exemple dans le `Start` de votre jeu) : il crée une instance runtime (`Quest`) et une carte d'UI par quête.
-   - Ouvrez la liste avec `UI_QuestList.Show()` (par exemple depuis un bouton du HUD).
+   - Ouvrez le journal avec `UI_QuestPanel.Show()` (par exemple depuis un bouton du HUD).
 3. **Activer**
    - `QuestManager.ActivateQuest("Quest1")` démarre et annonce la quête. Sans effet si elle est déjà active ou terminée. `ActivateQuest("Quest1", false)` l'annonce sans le bouton **Voir** (journal pas encore accessible).
    - `Quest.Active(false)` met une quête en pause (ses objectifs cessent de compter).
@@ -49,15 +49,14 @@ Les écrans se retrouvent par le `ServiceLocator` ; chacun est facultatif (`Ques
 
 ### Écrans de quêtes
 
-- **`UI_QuestList`** : une carte par quête, en trois états (verrouillée, en cours, terminée), avec progression et récompenses, et les onglets **En cours / Terminées** (l'onglet sélectionné est le bouton non interactable : réglez sa couleur *Disabled*). Fermer la liste ferme aussi le détail.
-- **`UI_QuestDetails`** : titre, description, objectifs de l'étape en cours, récompenses, boutons **Suivre / Ne plus suivre** et **Fermer**. Se met à jour quand la quête progresse. Par défaut un tap sur une carte l'ouvre ; cochez `openDetailsOnHover` sur `QuestUI` pour le comportement bureau (survol = détail, clic = suivre).
-- Liste des étapes (optionnelle) : `stepTemplate` (un `QuestStepUI`) et `stepContainer` sur `UI_QuestDetails` ; chaque étape a un titre (`QuestStepDataSO`) et s'affiche « Fait », en cours (compteur) ou « Ensuite ».
+- **`UI_QuestPanel`** : le journal, un seul écran. À gauche (ou en haut) la liste : une carte par quête, en trois états (verrouillée, en cours, terminée), avec progression et récompenses, et les onglets **En cours / Terminées** (l'onglet sélectionné est le bouton non interactable : réglez sa couleur *Disabled*). À côté, la zone de détail remplie avec la quête sélectionnée : titre, description, objectifs de l'étape en cours, récompenses, bouton **Suivre / Ne plus suivre**. Elle se met à jour quand la quête progresse. Un tap sur une carte sélectionne la quête (`QuestUI.selectedImage` marque la carte) ; à l'ouverture, la quête suivie ou la première quête ouverte est sélectionnée. `QuestManager.ShowQuest(quest)` ouvre le journal sur une quête précise. `detailsRoot` (optionnel) est masqué tant qu'aucune quête n'est sélectionnée.
+- Liste des étapes (optionnelle) : `stepTemplate` (un `QuestStepUI`) et `stepContainer` sur `UI_QuestPanel` ; chaque étape a un titre (`QuestStepDataSO`) et s'affiche « Fait », en cours (compteur) ou « Ensuite ».
 - Bouton **Voir** (optionnel) : `viewButton` sur `UI_QuestNotifier` ouvre la liste et le détail de la quête annoncée.
 - **`UI_QuestTracker`** : la quête suivie (une seule à la fois) avec ses objectifs en direct. Un clic le réduit en un panel compact (titre et compteur), un clic sur celui-ci le rouvre (`SetCollapsed`, `startCollapsed`). `stepPanels` lie des panels à une étape par son index (0 = première) : chacun n'est visible que pendant cette étape (plusieurs entrées possibles par étape, par exemple une sous le panel déplié et une sous le panel replié ; aucun panel une fois la quête terminée). `ObjectiveUI.hideCountIfSingle` masque le compteur et la barre d'un objectif à effectif unique.
 - **`UI_QuestNotifier`** : bannière en file d'attente pour une quête débloquée, une étape terminée (`notifyStepCompleted`) ou une quête terminée avec ses récompenses (`notifyQuestCompleted`), avec animation.
 - **`UI_QuestCompletedPopup`** (optionnel) : popup plein écran à la fin d'une quête, avec son titre, son `completionMessage` (champ du `QuestDataSO`, par exemple « Va voir la maison de Mélodie ») et ses récompenses ; bouton **Continuer**, file d'attente, événement `Closed`. Avec ce popup, décochez `notifyQuestCompleted` sur la bannière pour ne pas annoncer deux fois.
 - Une sauvegarde chargée (`LoadState`) n'annonce rien : ni étape, ni quête terminée (les récompenses d'une quête complétée pendant le chargement sont tout de même données).
-- Barres de progression : `QuestUI`, `UI_QuestDetails` et `ObjectiveUI` ont un champ `progressFill` (Image de type Filled). Utilisez le sprite `Runtime/Sprites/ProgressFill.png` (un sprite à coins arrondis se déforme en mode Filled).
+- Barres de progression : `QuestUI`, `UI_QuestPanel` et `ObjectiveUI` ont un champ `progressFill` (Image de type Filled). Utilisez le sprite `Runtime/Sprites/ProgressFill.png` (un sprite à coins arrondis se déforme en mode Filled).
 
 ### Ordre d'affichage
 

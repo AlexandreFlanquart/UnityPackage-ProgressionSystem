@@ -6,7 +6,7 @@ namespace MyUnityPackage.ProgressionSystem
 {
     /// <summary>
     /// Loads the quests, creates their cards, activates them, grants their rewards and drives the quest screens
-    /// (<see cref="UI_QuestList"/>, <see cref="UI_QuestDetails"/>, <see cref="UI_QuestNotifier"/>,
+    /// (<see cref="UI_QuestPanel"/>, <see cref="UI_QuestNotifier"/>,
     /// <see cref="UI_QuestTracker"/>, <see cref="UI_QuestCompletedPopup"/>, all optional). It persists nothing: use <see cref="GetState"/> / <see cref="LoadState"/>.
     /// </summary>
     public class QuestManager : MonoBehaviour
@@ -15,14 +15,13 @@ namespace MyUnityPackage.ProgressionSystem
 
         [Tooltip("Quests to load. Empty: every QuestDataSO of Resources/" + ResourcesFolder + " is loaded.")]
         [SerializeField] private QuestDataSO[] quests;
-        [Tooltip("Optional. Container of the quest cards (first child = card template). Default: the one of UI_QuestList.")]
+        [Tooltip("Optional. Container of the quest cards (first child = card template). Default: the one of UI_QuestPanel.")]
         [SerializeField] private Transform questsContainer;
 
         private readonly Dictionary<string, Quest> _questDataDict = new Dictionary<string, Quest>();
         private Transform _questTemplate;
 
         private UI_QuestNotifier _notifierQuestUI;
-        private UI_QuestDetails _detailsUI;
         private UI_QuestTracker _trackerUI;
         private UI_QuestCompletedPopup _completedPopup;
         private Quest _trackedQuest;
@@ -45,15 +44,14 @@ namespace MyUnityPackage.ProgressionSystem
         public void Init()
         {
             _notifierQuestUI = ServiceLocator.GetService<UI_QuestNotifier>();
-            _detailsUI = ServiceLocator.GetService<UI_QuestDetails>();
             _trackerUI = ServiceLocator.GetService<UI_QuestTracker>();
             _completedPopup = ServiceLocator.GetService<UI_QuestCompletedPopup>();
 
-            var list = ServiceLocator.GetService<UI_QuestList>();
-            Transform container = questsContainer != null ? questsContainer : (list != null ? list.CardsContainer : null);
+            var panel = ServiceLocator.GetService<UI_QuestPanel>();
+            Transform container = questsContainer != null ? questsContainer : (panel != null ? panel.CardsContainer : null);
             if (container == null || container.childCount == 0)
             {
-                MUPLogger.Error("QuestManager : no quest container, add a UI_QuestList or set questsContainer (first child = card template)", this);
+                MUPLogger.Error("QuestManager : no quest container, add a UI_QuestPanel or set questsContainer (first child = card template)", this);
                 return;
             }
             _questTemplate = container.GetChild(0);
@@ -203,8 +201,8 @@ namespace MyUnityPackage.ProgressionSystem
         /// <summary>Fills the cards and the quest screens again, after the game language changed.</summary>
         public void RefreshTexts()
         {
-            var list = ServiceLocator.GetService<UI_QuestList>();
-            Transform container = questsContainer != null ? questsContainer : (list != null ? list.CardsContainer : null);
+            var panel = ServiceLocator.GetService<UI_QuestPanel>();
+            Transform container = questsContainer != null ? questsContainer : (panel != null ? panel.CardsContainer : null);
             if (container != null)
             {
                 foreach (var card in container.GetComponentsInChildren<QuestUI>(true))
@@ -213,31 +211,22 @@ namespace MyUnityPackage.ProgressionSystem
 
             if (_trackedQuest != null && _trackerUI != null)
                 _trackerUI.Setup(_trackedQuest);
-            if (_detailsUI != null)
-                _detailsUI.RefreshTexts();
+            if (panel != null)
+                panel.RefreshTexts();
             OnQuestStateChanged?.Invoke();
         }
 
-        /// <summary>Opens the details screen of a quest.</summary>
-        public void ShowQuestDetails(Quest quest)
-        {
-            if (_detailsUI == null)
-                return;
-            _detailsUI.Setup(quest);
-            _detailsUI.Show();
-        }
+        [System.Obsolete("The details are part of UI_QuestPanel: use ShowQuest, or UI_QuestPanel.Select.")]
+        public void ShowQuestDetails(Quest quest) => ServiceLocator.GetService<UI_QuestPanel>()?.Select(quest);
 
-        public void HideQuestDetails()
-        {
-            if (_detailsUI != null)
-                _detailsUI.Hide();
-        }
+        [System.Obsolete("The details are part of UI_QuestPanel: use UI_QuestPanel.ClearSelection.")]
+        public void HideQuestDetails() => ServiceLocator.GetService<UI_QuestPanel>()?.ClearSelection();
 
-        [System.Obsolete("Use ShowQuestDetails.")]
-        public void ShowExtendedQuestUI(Quest quest) => ShowQuestDetails(quest);
+        [System.Obsolete("Use ShowQuest.")]
+        public void ShowExtendedQuestUI(Quest quest) => ShowQuest(quest);
 
-        [System.Obsolete("Use HideQuestDetails.")]
-        public void HideExtendedQuestUI() => HideQuestDetails();
+        [System.Obsolete("Use UI_QuestPanel.ClearSelection.")]
+        public void HideExtendedQuestUI() => ServiceLocator.GetService<UI_QuestPanel>()?.ClearSelection();
 
         /// <summary>
         /// Puts every quest back to never started and clears the tracked quest and the quest screens. Call it when
@@ -261,18 +250,19 @@ namespace MyUnityPackage.ProgressionSystem
 
             if (_notifierQuestUI != null)
                 _notifierQuestUI.Hide();
-            HideQuestDetails();
+            ServiceLocator.GetService<UI_QuestPanel>()?.ClearSelection();
             MUPLogger.Info("QuestManager : progression reset");
             OnQuestStateChanged?.Invoke();
         }
 
-        /// <summary>Opens the quest list with the details of this quest.</summary>
+        /// <summary>Opens the quest journal on this quest.</summary>
         public void ShowQuest(Quest quest)
         {
-            var list = ServiceLocator.GetService<UI_QuestList>();
-            if (list != null)
-                list.Show();
-            ShowQuestDetails(quest);
+            var panel = ServiceLocator.GetService<UI_QuestPanel>();
+            if (panel == null)
+                return;
+            panel.Show();
+            panel.Select(quest);
         }
 
         /// <summary>Snapshot of every quest and of the tracked quest, to save with your own backend.</summary>

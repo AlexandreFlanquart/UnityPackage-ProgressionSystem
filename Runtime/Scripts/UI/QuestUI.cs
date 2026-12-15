@@ -8,9 +8,10 @@ namespace MyUnityPackage.ProgressionSystem
     /// <summary>
     /// QuestUI is a UI component that displays a quest in the list of quests (title, description, progression,
     /// rewards) with three states: locked, in progress and completed.
-    /// A tap opens the quest details (<see cref="UI_QuestDetails"/>), where the quest can be tracked.
+    /// A tap selects the quest in the journal (<see cref="UI_QuestPanel"/>), whose details area shows it and lets the
+    /// player track it.
     /// </summary>
-    public class QuestUI : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
+    public class QuestUI : MonoBehaviour, IPointerClickHandler
     {
         [SerializeField] private TextMeshProUGUI titleText;
         [SerializeField] private TextMeshProUGUI descriptionText;
@@ -28,8 +29,8 @@ namespace MyUnityPackage.ProgressionSystem
         [SerializeField] private GameObject rewardTemplate;
         [SerializeField] private Transform rewardsContainer;
 
-        [Tooltip("Desktop only: open the details on hover and track on click (no hover on touch screens).")]
-        [SerializeField] private bool openDetailsOnHover;
+        [Tooltip("Optional. Shown while this card is the quest selected in the journal.")]
+        [SerializeField] private GameObject selectedImage;
 
         private Quest quest;
         private QuestManager questManager;
@@ -82,30 +83,17 @@ namespace MyUnityPackage.ProgressionSystem
                 progressFill.fillAmount = quest.maxProgression > 0 ? (float)quest.currentProgression / quest.maxProgression : 0f;
         }
 
-        public void OnPointerEnter(PointerEventData eventData)
+        /// <summary>Marks this card as the quest shown in the journal's details area.</summary>
+        public void SetSelected(bool selected)
         {
-            if (!openDetailsOnHover || IsLocked) return;
-            questManager.ShowQuestDetails(quest);
-        }
-
-        public void OnPointerExit(PointerEventData eventData)
-        {
-            if (!openDetailsOnHover || IsLocked) return;
-            questManager.HideQuestDetails();
+            if (selectedImage != null)
+                selectedImage.SetActive(selected);
         }
 
         public void OnPointerClick(PointerEventData eventData)
         {
             if (IsLocked) return;
-
-            if (!openDetailsOnHover)
-            {
-                questManager.ShowQuestDetails(quest);
-                return;
-            }
-
-            if (!quest.isCompleted)
-                questManager.TrackQuest(quest, !quest.isTracked);
+            ServiceLocator.GetService<UI_QuestPanel>()?.Select(quest);
         }
 
         private void OnQuestCompleted()
