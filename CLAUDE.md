@@ -17,11 +17,12 @@ Runtime/Scripts/
 ├── QuestState.cs                                     DTO de sauvegarde des quêtes
 ├── ProgressionText.cs                                traduction optionnelle (I2)
 ├── Levels/                                           LevelProgression (pure), LevelProgressionSO, LevelManager
+├── Combo/                                            ComboCounter (pure), ComboPraiseSO ; widget dans UI/Combo/
 ├── Rewards/                                          RewardSO, XpRewardSO
 ├── ScriptableObjects/                                QuestDataSO, QuestStepDataSO, ObjectiveDataSO (IsValid + OnValidate)
 └── UI/                                               écrans UI_*, widgets (QuestUI, ObjectiveUI), Levels/ (LevelBarUI, LevelTrackUI, RewardItemUI, UI_LevelUpPopup)
 Runtime/Sprites/    ProgressFill.png
-Tests/Editor/       LevelProgressionTests, QuestTests
+Tests/Editor/       LevelProgressionTests, QuestTests, ComboTests
 Samples~/           SampleScene (quêtes) et LevelSample (niveaux + quêtes) — renommé en Samples/ pour l'éditer
 Samples~/Prefabs/   un prefab par écran (UI_*) + widgets : copiés dans les projets (jamais de variants), les GUID des scènes de sample pointent dessus
 ```

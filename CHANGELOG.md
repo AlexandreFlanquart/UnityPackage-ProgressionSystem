@@ -1,5 +1,6 @@
-## [Unreleased]
+## [1.0.3] - 2026-12-18
 ### Added
+- Combo praises: `ComboCounter` (streak and best streak, not saved), `ComboPraiseSO` (one entry per praised streak: text or term, colour, optional sound) and the `ComboPraiseUI` widget (`RegisterSuccess` / `RegisterFailure` / `ResetCombo`, word that pops and fades, never blocks a click). Sample prefab `ComboPraiseUI` and asset `ComboPraise_Sample`
 - `UI_QuestTracker.stepPanels`: panels tied to a quest step by its index (0 = first), shown only while the tracked quest is on that step and hidden for a completed quest. Several entries may share a step, e.g. one under the expanded panel and one under the collapsed panel. `Quest.IsOnStep(stepIndex)`
 - `ObjectiveUI.hideCountIfSingle`: hides the count and the progress bar of an objective whose max is 1, so the row shows its text only
 - `XpGainPresenter`: plays each XP gain as one sequence — optional intro (`onGainIntro` UnityEvent + `gainIntroDuration`, e.g. an XP icon flying to the bar), `LevelBarUI` fill, then `UI_LevelUpPopup` for the levels gained. `autoPlay` on: plays as soon as the bar's screen is shown; off: waits for `await PlayPending()`, called by the game. Hiding the screen cuts the sequence and keeps the gain pending. `Finished`, `IsPending`; registered in the `ServiceLocator`

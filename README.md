@@ -65,6 +65,18 @@ Chaque écran a un champ `sortingOrder` appliqué au démarrage : une fois sous 
 
 ---
 
+## Combos et louanges
+
+Un score de série : « Super ! » quand le joueur enchaîne les réussites. Rien n'est sauvegardé.
+
+1. **Créer** un `ComboPraiseSO` (`ScriptableObjects/Progression/ComboPraiseSO`) : une entrée par palier (nombre exact de réussites d'affilée, texte ou terme de localisation, couleur, son `SoundSO` facultatif).
+2. **Placer** le widget : copiez le prefab `ComboPraiseUI` du sample dans votre projet, mettez-le dans le Canvas du jeu et donnez-lui le `ComboPraiseSO`. Laissez son GameObject actif : il se masque avec son `CanvasGroup` et ne bloque aucun clic.
+3. **Brancher** : `RegisterSuccess()` à chaque réussite (renvoie `true` quand une louange s'affiche, pour remplacer un autre message), `RegisterFailure()` à chaque erreur, `ResetCombo()` à chaque nouvelle manche.
+
+`Count` et `Best` donnent la série en cours et la meilleure. Au-delà du dernier palier, rien ne s'affiche : ajoutez une entrée par longueur à féliciter. `ComboCounter` seul sert à compter sans affichage.
+
+---
+
 ## Niveaux, XP et récompenses
 
 1. **Créer** un `LevelProgressionSO` (`ScriptableObjects/Progression/LevelProgressionSO`) : XP requise et récompenses par niveau (le niveau 1 est le niveau de départ). Le menu contextuel *Fill XP from formula* remplit les XP avec `baseXp × growth^(n-1)`.
