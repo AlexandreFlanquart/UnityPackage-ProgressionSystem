@@ -55,6 +55,8 @@ namespace MyUnityPackage.ProgressionSystem
         [SerializeField] private TextMeshProUGUI trackButtonLabel;
         [SerializeField] private string trackText = "Suivre";
         [SerializeField] private string untrackText = "Ne plus suivre";
+        [Tooltip("Off: the button only tracks, it is hidden on the tracked quest (the tracking moves by tracking another one).")]
+        [SerializeField] private bool allowUntrack = true;
 
         [Tooltip("Sorting order of the screen once nested under @UI: it then draws and receives clicks above lower screens (HUD < journal < notifier < popup).")]
         [SerializeField] private int sortingOrder = 5;
@@ -252,7 +254,7 @@ namespace MyUnityPackage.ProgressionSystem
         {
             if (trackButton == null || _selected == null)
                 return;
-            trackButton.gameObject.SetActive(_selected.isActive && !_selected.isCompleted);
+            trackButton.gameObject.SetActive(_selected.isActive && !_selected.isCompleted && (allowUntrack || !_selected.isTracked));
             if (trackButtonLabel != null)
                 trackButtonLabel.text = ProgressionText.Localize(_selected.isTracked ? untrackText : trackText);
         }

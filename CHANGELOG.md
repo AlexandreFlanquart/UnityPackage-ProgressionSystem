@@ -1,3 +1,7 @@
+## [Unreleased]
+### Added
+- `UI_QuestPanel.allowUntrack` (on by default): off, the track button only tracks and is hidden on the tracked quest
+
 ## [1.0.3] - 2026-12-18
 ### Added
 - Combo praises: `ComboCounter` (streak and best streak, not saved), `ComboPraiseSO` (one entry per praised streak: text or term, colour, optional sound) and the `ComboPraiseUI` widget (`RegisterSuccess` / `RegisterFailure` / `ResetCombo`, word that pops and fades, never blocks a click). Sample prefab `ComboPraiseUI` and asset `ComboPraise_Sample`
