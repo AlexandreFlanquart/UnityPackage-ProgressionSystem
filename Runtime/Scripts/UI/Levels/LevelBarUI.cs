@@ -3,6 +3,7 @@ using System.Threading;
 using MyUnityPackage.Toolkit;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Events;
 
 namespace MyUnityPackage.ProgressionSystem
 {
@@ -42,6 +43,8 @@ namespace MyUnityPackage.ProgressionSystem
         [SerializeField, Min(0.05f)] private float pulseDuration = 0.3f;
         [Tooltip("Played when the bar starts rising.")]
         [SerializeField] private SoundSO gainSound;
+        [Tooltip("Raised each time the bar fills up and crosses a level: hook an effect here (e.g. a light burst around the bar).")]
+        [SerializeField] private UnityEvent onLevelCrossed;
 
         private LevelManager _manager;
         private int _displayedLevel;
@@ -120,6 +123,7 @@ namespace MyUnityPackage.ProgressionSystem
                         _displayedLevel++;
                         SetFill(0f);
                         SetLevelText();
+                        onLevelCrossed?.Invoke();
                         await Pulse(cancellationToken);
                     }
 

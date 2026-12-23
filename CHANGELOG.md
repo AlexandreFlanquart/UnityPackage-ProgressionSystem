@@ -1,6 +1,7 @@
 ## [Unreleased]
 ### Added
 - `UI_QuestPanel.allowUntrack` (on by default): off, the track button only tracks and is hidden on the tracked quest
+- `LevelBarUI.onLevelCrossed` (UnityEvent): raised each time the bar fills up and crosses a level, to hook an effect in the inspector
 
 ## [1.0.3] - 2026-12-18
 ### Added
