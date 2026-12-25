@@ -22,7 +22,7 @@ Système de progression pour les jeux Unity : **quêtes** (étapes, objectifs, r
 | `Quest`, `QuestStep`, `ObjectiveBase` | Logique runtime, testée en EditMode. |
 | `QuestManager` | Charge les quêtes, les active, donne les récompenses, pilote les écrans. |
 | `LevelProgressionSO`, `LevelProgression`, `LevelManager` | Niveaux, XP et récompenses de niveau. |
-| **Écrans** `UI_QuestPanel`, `UI_QuestNotifier`, `UI_QuestTracker`, `UI_QuestCompletedPopup`, `UI_LevelUpPopup` | Héritent de `UI_Base` : affichés par `Show()` / `Hide()`, un prefab `UI_<Nom>` chacun (Canvas + CanvasGroup + CanvasHelper, `BG - Image`, `SafeArea`). Le sample les fournit, sauf `UI_QuestCompletedPopup`, à construire dans le projet. |
+| **Écrans** `UI_QuestPanel`, `UI_QuestNotifier`, `UI_QuestTracker`, `UI_QuestCompletedPopup`, `UI_LevelUpPopup` | Héritent de `UI_Base` : affichés par `Show()` / `Hide()`, un prefab `UI_<Nom>` chacun (Canvas + CanvasGroup + CanvasHelper, `BG - Image`, `SafeArea`). Le sample les fournit. |
 | **Widgets** `QuestUI` (carte), `LevelBarUI`, `LevelTrackUI`, `RewardItemUI`, `ObjectiveUI` | Éléments placés dans le HUD ou dans un écran. |
 
 Les écrans se retrouvent par le `ServiceLocator` ; chacun est facultatif (`QuestManager` ignore un écran absent ; sans `UI_QuestPanel`, les quêtes fonctionnent sans cartes).
@@ -55,7 +55,7 @@ Les écrans se retrouvent par le `ServiceLocator` ; chacun est facultatif (`Ques
 - Bouton **Voir** (optionnel) : `viewButton` sur `UI_QuestNotifier` ouvre la liste et le détail de la quête annoncée.
 - **`UI_QuestTracker`** : la quête suivie (une seule à la fois) avec ses objectifs en direct. Un clic le réduit en un panel compact (titre et compteur), un clic sur celui-ci le rouvre (`SetCollapsed`, `startCollapsed`). `stepPanels` lie des panels à une étape par son index (0 = première) : chacun n'est visible que pendant cette étape (plusieurs entrées possibles par étape, par exemple une sous le panel déplié et une sous le panel replié ; aucun panel une fois la quête terminée). `ObjectiveUI.hideCountIfSingle` masque le compteur et la barre d'un objectif à effectif unique.
 - **`UI_QuestNotifier`** : bannière en file d'attente pour une quête débloquée, une étape terminée (`notifyStepCompleted`) ou une quête terminée avec ses récompenses (`notifyQuestCompleted`), avec animation.
-- **`UI_QuestCompletedPopup`** (optionnel) : popup plein écran à la fin d'une quête, avec son titre, son `completionMessage` (champ du `QuestDataSO`, par exemple « Va voir la maison de Mélodie ») et ses récompenses ; bouton **Continuer**, file d'attente, événement `Closed`. `Hide()` le ferme, vide sa file et lance `Closed`. Avec ce popup, décochez `notifyQuestCompleted` sur la bannière pour ne pas annoncer deux fois.
+- **`UI_QuestCompletedPopup`** (optionnel) : popup plein écran à la fin d'une quête, avec son titre, son `completionMessage` (champ du `QuestDataSO`, par exemple « Va voir la maison de Mélodie ») et ses récompenses ; bouton **Continuer**, file d'attente, événement `Closed`. `Hide()` le ferme, vide sa file et lance `Closed`. Posez le prefab du sample sous `@UI` : `QuestManager.Init()` le trouve seul, et la carte s'ajuste quand la quête n'a ni message ni récompense. Avec ce popup, décochez `notifyQuestCompleted` sur la bannière pour ne pas annoncer deux fois.
 - Une sauvegarde chargée (`LoadState`) n'annonce rien : ni étape, ni quête terminée (les récompenses d'une quête complétée pendant le chargement sont tout de même données).
 - Une bannière ou une popup de quête interrompue parce que son objet est désactivé est rejouée quand il est réactivé.
 - Barres de progression : `QuestUI`, `UI_QuestPanel` et `ObjectiveUI` ont un champ `progressFill` (Image de type Filled). Utilisez le sprite `Runtime/Sprites/ProgressFill.png` (un sprite à coins arrondis se déforme en mode Filled).
@@ -104,9 +104,9 @@ Un score de série : « Super ! » quand le joueur enchaîne les réussites. Rie
 La persistance (PlayerPrefs, fichier, Firestore via le package UserBackend…) est à la charge du jeu ou du package de sauvegarde.
 
 - `LevelManager.GetState()` / `LoadState(ProgressionState)` : XP totale et niveaux réclamés. En mode Auto, `LoadState` réclame les niveaux non marqués comme réclamés ; `LoadState(null)` démarre un nouveau joueur. Un niveau réclamé le reste, même s'il est verrouillé ou plus loin qu'avant au chargement : ses récompenses ne sont jamais données deux fois.
-- `QuestManager.GetState()` / `LoadState(QuestsState)` : pour chaque quête son statut, son étape et la progression des objectifs de l'étape, plus la quête suivie. Appelez `LoadState` **après `Init()`**. Rien n'est annoncé, et une quête déjà terminée ne redonne rien.
+- `QuestManager.GetState()` / `LoadState(QuestsState)` : pour chaque quête son statut, son étape et la progression des objectifs de l'étape, plus la quête suivie. Appelez `LoadState` **après `Init()`**. Rien n'est annoncé, et une quête déjà terminée ne redonne rien : elle le reste même si une mise à jour lui ajoute des étapes (`QuestState.completed` ; pour une sauvegarde faite avant la 1.0.4, le package se fie au numéro d'étape).
 - Une quête dont les objectifs sont déjà remplis au chargement (fait acquis entre-temps, objectif réduit par une mise à jour) avance, et donne ses récompenses si elle se termine. **Chargez donc les niveaux et la monnaie avant les quêtes**, sinon ces récompenses seraient écrasées.
-- Lors d'un changement de joueur (déconnexion, autre compte), appelez `QuestManager.ResetProgress()` et `LevelManager.ResetProgress()` avant de charger : `LoadState` ne touche pas aux quêtes absentes de la sauvegarde. Ils ne donnent rien, et ferment la bannière et la popup de quête.
+- Lors d'un changement de joueur (déconnexion, autre compte), appelez `QuestManager.ResetProgress()` et `LevelManager.ResetProgress()` avant de charger : `LoadState` ne touche pas aux quêtes absentes de la sauvegarde. Ils ne donnent rien, et ferment la bannière, la popup de quête et la popup de niveau.
 - `OnQuestStateChanged` est lancé une seule fois par `LoadState` ou `ResetProgress`. Si le jeu sauvegarde sur cet événement, ignorez-le pendant ces deux appels : `ResetProgress` y annoncerait une progression vide.
 
 Les états sont des classes `[Serializable]` compatibles `JsonUtility`, avec un `schemaVersion` pour migrer les anciennes sauvegardes :
@@ -129,13 +129,13 @@ Optionnelle : les textes construits par le code (titres et descriptions de quêt
 
 `ProgressionText.Translator` reste possible pour ce package seul ; il est consulté en premier.
 
-La langue est lue au moment où l'écran est rempli : après un changement de langue, appelez `QuestManager.RefreshTexts()` et `LevelBarUI.Refresh()`. Les libellés statiques des prefabs se traduisent avec le composant de votre localisation (par exemple `Localize` d'I2) sur le prefab copié dans votre projet.
+La langue est lue au moment où l'écran est rempli : après un changement de langue, appelez `QuestManager.RefreshTexts()`, `LevelBarUI.Refresh()` et `LevelTrackUI.RefreshTexts()`. Les libellés statiques des prefabs se traduisent avec le composant de votre localisation (par exemple `Localize` d'I2) sur le prefab copié dans votre projet.
 
 ---
 
 ## Samples
 
-Importez le sample **Quests and levels** : il contient aussi les prefabs d'UI (`Prefabs/` : `UI_QuestPanel`, `UI_QuestNotifier`, `UI_QuestTracker`, `UI_LevelUpPopup`, `LevelBarUI`, `LevelTrackUI`, `QuestUITemplate`, `ComboPraiseUI`), à copier dans votre projet comme point de départ.
+Importez le sample **Quests and levels** : il contient aussi les prefabs d'UI (`Prefabs/` : `UI_QuestPanel`, `UI_QuestNotifier`, `UI_QuestTracker`, `UI_QuestCompletedPopup`, `UI_LevelUpPopup`, `LevelBarUI`, `LevelTrackUI`, `QuestUITemplate`, `ComboPraiseUI`), à copier dans votre projet comme point de départ.
 - **SampleScene** : les quêtes (liste, détail, suivi, notifications) avec des boutons pour ramasser des pièces et tuer des monstres. Les récompenses vont au `LevelManager` et au portefeuille, sans UI de niveau.
 - **LevelSample** : niveaux, récompenses et quêtes ensemble : +XP, bascule Auto / Manuel, réinitialisation, pastille de récompenses, piste de niveaux. Terminer `Quest1` donne 50 XP et 100 pièces. Rien n'est sauvegardé : tout repart de zéro à chaque lancement.
 
