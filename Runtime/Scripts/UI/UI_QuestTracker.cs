@@ -54,18 +54,20 @@ namespace MyUnityPackage.ProgressionSystem
         [SerializeField] private int sortingOrder = 3;
 
         private Quest _trackedQuest;
+        // Null until the first switch: SetCollapsed may be called before Awake, which must not undo it.
+        private bool? _collapsed;
 
         /// <summary>True while the compact panel is shown instead of the full one.</summary>
-        public bool IsCollapsed { get; private set; }
+        public bool IsCollapsed => _collapsed ?? startCollapsed;
 
-        /// <summary>Raised when the tracker is collapsed (true) or expanded (false) after it was set up.</summary>
+        /// <summary>Raised when the tracker is collapsed (true) or expanded (false).</summary>
         public event Action<bool> CollapsedChanged;
 
         /// <summary>Switches between the compact and the full panel. Kept when the tracked quest changes.</summary>
         public void SetCollapsed(bool collapsed)
         {
             if (IsCollapsed == collapsed) return;
-            IsCollapsed = collapsed;
+            _collapsed = collapsed;
             ApplyCollapsed();
             CollapsedChanged?.Invoke(collapsed);
         }
@@ -100,7 +102,6 @@ namespace MyUnityPackage.ProgressionSystem
 
             if (collapseButton != null) collapseButton.onClick.AddListener(ToggleCollapsed);
             if (expandButton != null) expandButton.onClick.AddListener(ToggleCollapsed);
-            IsCollapsed = startCollapsed;
             ApplyCollapsed();
         }
 
