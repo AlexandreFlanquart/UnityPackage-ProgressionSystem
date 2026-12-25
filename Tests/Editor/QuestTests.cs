@@ -389,6 +389,35 @@ public class QuestTests
     }
 
     [Test]
+    public void State_CompletedQuest_StaysCompleted_WhenTheQuestGainsAStep()
+    {
+        var o = new FakeObjective();
+        var quest = NewQuest(Step(o));
+        quest.Active(true);
+        o.Hit();
+        string json = JsonUtility.ToJson(quest.GetState());
+
+        var added = new FakeObjective();
+        var updated = NewQuest(Step(new FakeObjective()), Step(added));
+        updated.LoadState(JsonUtility.FromJson<QuestState>(json));
+
+        Assert.IsTrue(updated.isCompleted);
+        Assert.AreEqual(0, added.Starts);
+    }
+
+    [Test]
+    public void State_SavedBeforeTheCompletedField_IsReadFromItsStep()
+    {
+        var completed = NewQuest(Step(new FakeObjective()));
+        completed.LoadState(JsonUtility.FromJson<QuestState>("{\"id\":\"q\",\"active\":true,\"step\":1,\"objectives\":[]}"));
+        Assert.IsTrue(completed.isCompleted);
+
+        var running = NewQuest(Step(new FakeObjective()), Step(new FakeObjective()));
+        running.LoadState(JsonUtility.FromJson<QuestState>("{\"id\":\"q\",\"active\":true,\"step\":1,\"objectives\":[0]}"));
+        Assert.IsTrue(running.IsOnStep(1));
+    }
+
+    [Test]
     public void LoadState_StopsTheRunningStep_BeforeRestoring()
     {
         var o = new FakeObjective(2);
@@ -480,7 +509,7 @@ public class QuestTests
     [Test]
     public void QuestsState_HasASchemaVersion()
     {
-        Assert.AreEqual(1, new QuestsState().schemaVersion);
+        Assert.AreEqual(2, new QuestsState().schemaVersion);
         Assert.AreEqual(1, new ProgressionState().schemaVersion);
     }
 

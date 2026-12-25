@@ -71,7 +71,7 @@ namespace MyUnityPackage.ProgressionSystem
         /// <summary>Snapshot of the quest (status, current step and its objectives progress).</summary>
         public QuestState GetState()
         {
-            var state = new QuestState { id = id, active = isActive, step = currentProgression };
+            var state = new QuestState { id = id, active = isActive, completed = isCompleted, step = currentProgression };
             if (!isCompleted)
             {
                 var objectives = steps[currentProgression].objectives;
@@ -101,7 +101,7 @@ namespace MyUnityPackage.ProgressionSystem
             StopObjectives();
             ResetSteps();
 
-            currentProgression = Math.Clamp(state.step, 0, maxProgression);
+            currentProgression = state.completed ? maxProgression : Math.Clamp(state.step, 0, maxProgression);
             if (!isCompleted)
                 steps[currentProgression].Restore(state.objectives);
 

@@ -8,6 +8,11 @@ namespace MyUnityPackage.ProgressionSystem
     {
         public string id;
         public bool active;
+        /// <summary>
+        /// Stays true if an update adds steps to the quest. False in the saves made before this field (schema 1): they
+        /// are completed when <see cref="step"/> is the number of steps.
+        /// </summary>
+        public bool completed;
         /// <summary>Index of the current step (the number of steps for a completed quest).</summary>
         public int step;
         /// <summary>Progress of each objective of the current step, in order. Empty for a completed quest.</summary>
@@ -19,7 +24,7 @@ namespace MyUnityPackage.ProgressionSystem
     public class QuestsState
     {
         /// <summary>Bump when the shape changes so that loaders can migrate older saves.</summary>
-        public int schemaVersion = 1;
+        public int schemaVersion = 2;
         public QuestState[] quests = Array.Empty<QuestState>();
         public string trackedQuestId;
     }
