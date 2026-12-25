@@ -1,7 +1,41 @@
-## [Unreleased]
+## [1.0.4] - 2026-12-25
+⚠️ Breaking:
+- **Toolkit 1.0.14 or later is required**: update the Toolkit before this package, or it does not compile.
+- **Auto mode, level 1 rewards**: they are given by `LevelManager.LoadState` only, no longer on start (they were given again on every launch of a game that loads its save later) nor by `ResetProgress`. Migration: call `LoadState(null)` for a new player, or in a game without a save. Nothing to do if level 1 has no reward.
+- **`I2LOC_PRESENT` is no longer used**: texts go through `ToolkitLocalization.Translator`, set once by the game. Nothing to do if the game sets `ProgressionText.Translator`, which still comes first.
+
 ### Added
 - `UI_QuestPanel.allowUntrack` (on by default): off, the track button only tracks and is hidden on the tracked quest
 - `LevelBarUI.onLevelCrossed` (UnityEvent): raised each time the bar fills up and crosses a level, to hook an effect in the inspector
+- `Hide()` on `UI_QuestCompletedPopup` and `UI_LevelUpPopup`: closes the popup, drops what was still queued and raises `Closed`
+- Sample prefab `UI_QuestCompletedPopup`: put it under `@UI`, `QuestManager.Init` finds it. Its card fits the quest, with or without message and rewards
+- `QuestState.completed`: a completed quest stays completed when an update adds steps to it. Older saves load as before (`QuestsState.schemaVersion` is now 2)
+- `LevelTrackUI.RefreshTexts()`: fills the reward labels again after a language change
+- `LevelManager.GetXpToNextLevel(level)`: XP needed to leave any level, not only the current one
+
+### Changed
+- `QuestManager` and `LevelManager` of a newly loaded scene replace the previous ones in the `ServiceLocator`, even if the old scene is not unloaded yet
+- `LevelProgression.LoadState` keeps the claimed levels that are not reached (locked level, XP curve changed by an update): their rewards are never given twice
+- `QuestManager.LoadState` restores every quest before starting any objective, and raises `OnQuestStateChanged` once
+- `QuestManager` works without `UI_QuestPanel`: the quests are loaded, without cards. Call `Init` once the quest UI is loaded: a second call does not create the missing cards
+- `LevelBarUI`: the XP text counts along with the fill, level by level, instead of changing at the end
+- `UI_LevelUpPopup` on its own (Show On Level Up on) closes when a progression is loaded or reset, or when the claim mode changes, as it already did with an `XpGainPresenter`
+- `Quest.OnStarted` and `OnProgressionChanged` are raised before the objectives start, so a quest completed at once is announced in the right order. A custom objective that already has progress in `Start` must report it with `SetProgress` or `AddProgress`
+
+### Fixed
+- Quests: rewards given twice after a scene change, the objectives of the previous scene were still listening
+- Quests: a quest restored with its step already complete was stuck
+- Quests: a quest activated by another one completing during `LoadState` was turned off again by its own saved state
+- Quests: rewards given twice when a handler of `OnProgressionChanged` restarted the quest and its next step was already done
+- Quests: `ResetProgress` closes the quest completed popup of the previous player
+- Levels: error when `LevelManager` was read before its `Awake`
+- Levels: `RefreshLevel` raised `OnXpChanged` when no level was unlocked, and `XpGainPresenter` ignored a level it unlocked
+- Levels: `PendingClaimCount` is 0 in Auto mode
+- UI: popup, banner or XP bar stuck or lost when its object is disabled while it plays; the interrupted announcement plays again
+- UI: `UI_QuestTracker.SetCollapsed` called before `Awake` was lost
+- UI: hiding `UI_LevelUpPopup` from the game blocked `XpGainPresenter`
+- UI: `XpGainPresenter` played its intro again with nothing to show when it was cut at the very end, and failed when the progression was loaded or reset from `UI_LevelUpPopup.Closed`
+- UI: `LevelBarUI` showed a wrong level when refreshed while crossing one (language change)
 
 ## [1.0.3] - 2026-12-18
 ### Added
