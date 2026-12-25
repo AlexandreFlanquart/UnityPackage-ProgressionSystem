@@ -110,7 +110,10 @@ namespace MyUnityPackage.ProgressionSystem
             }
 
             if (showOnLevelUp)
+            {
                 _manager.OnLevelUp += OnLevelUp;
+                _manager.OnStateLoaded += OnStateLoaded;
+            }
         }
 
         private void OnDestroy()
@@ -121,7 +124,10 @@ namespace MyUnityPackage.ProgressionSystem
             if (continueButton != null)
                 continueButton.onClick.RemoveListener(OnContinueClicked);
             if (_manager != null)
+            {
                 _manager.OnLevelUp -= OnLevelUp;
+                _manager.OnStateLoaded -= OnStateLoaded;
+            }
         }
 
         /// <summary>
@@ -171,6 +177,13 @@ namespace MyUnityPackage.ProgressionSystem
             _standaloneLevels.Add(level);
             if (!_playing)
                 _ = PlayStandalone();
+        }
+
+        // Another progression was loaded (other account): the levels waiting are not its own.
+        private void OnStateLoaded()
+        {
+            if (_playing)
+                Hide();
         }
 
         private async Awaitable PlayStandalone()
