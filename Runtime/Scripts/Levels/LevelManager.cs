@@ -22,7 +22,7 @@ namespace MyUnityPackage.ProgressionSystem
     {
         [Tooltip("Levels, XP table and rewards.")]
         [SerializeField] private LevelProgressionSO progression;
-        [Tooltip("Auto: rewards are given at level up. Claim: the player claims them.")]
+        [Tooltip("Auto: rewards are given at level up (those of level 1 by LoadState). Claim: the player claims them.")]
         [SerializeField] private RewardClaimMode claimMode = RewardClaimMode.Claim;
 
         private LevelProgression _model;
@@ -40,35 +40,34 @@ namespace MyUnityPackage.ProgressionSystem
         /// <summary>Raised when the whole state was replaced (load, reset): UIs must refresh fully.</summary>
         public event Action OnStateLoaded;
 
+        // Created on first use: the ServiceLocator can return this component before its Awake.
+        private LevelProgression Model
+        {
+            get
+            {
+                if (_model != null)
+                    return _model;
+                if (progression == null)
+                    MUPLogger.Error("LevelManager : no LevelProgressionSO assigned", this);
+                _model = new LevelProgression(progression != null ? progression.BuildXpTable() : Array.Empty<int>());
+                return _model;
+            }
+        }
+
         public RewardClaimMode ClaimMode => claimMode;
-        public int Level => _model.Level;
-        public int MaxLevel => _model.MaxLevel;
-        public int XpInLevel => _model.XpInLevel;
-        public int XpToNextLevel => _model.XpToNextLevel;
-        public int TotalXp => _model.TotalXp;
-        public bool IsMaxLevel => _model.IsMaxLevel;
-        public float Progress01 => _model.Progress01;
+        public int Level => Model.Level;
+        public int MaxLevel => Model.MaxLevel;
+        public int XpInLevel => Model.XpInLevel;
+        public int XpToNextLevel => Model.XpToNextLevel;
+        public int TotalXp => Model.TotalXp;
+        public bool IsMaxLevel => Model.IsMaxLevel;
+        public float Progress01 => Model.Progress01;
 
         private void Awake()
         {
-            ServiceLocator.AddService<LevelManager>(gameObject);
-
-            if (progression == null)
-            {
-                MUPLogger.Error("LevelManager : no LevelProgressionSO assigned", this);
-                _model = new LevelProgression(Array.Empty<int>());
-                return;
-            }
-
-            _model = new LevelProgression(progression.BuildXpTable());
-            MUPLogger.Info($"LevelManager initialized : level {_model.Level}/{_model.MaxLevel}, xp {_model.TotalXp}");
-        }
-
-        private void Start()
-        {
-            // Done in Start so that every Awake (wallet, services...) already ran before rewards are granted.
-            if (claimMode == RewardClaimMode.Auto)
-                ClaimAll();
+            // The next scene may be loaded before the previous one, and its manager, are unloaded.
+            ServiceLocator.AddService<LevelManager>(gameObject, replaceExisting: true);
+            MUPLogger.Info($"LevelManager initialized : level {Model.Level}/{Model.MaxLevel}, xp {Model.TotalXp}");
         }
 
         private void OnDestroy()
@@ -90,8 +89,11 @@ namespace MyUnityPackage.ProgressionSystem
         {
             get
             {
+                if (claimMode == RewardClaimMode.Auto)
+                    return 0;
+
                 int count = 0;
-                for (int level = 1; level <= _model.Level; level++)
+                for (int level = 1; level <= Model.Level; level++)
                 {
                     if (IsClaimable(level))
                         count++;
@@ -100,12 +102,12 @@ namespace MyUnityPackage.ProgressionSystem
             }
         }
 
-        public bool IsClaimed(int level) => _model.IsClaimed(level);
+        public bool IsClaimed(int level) => Model.IsClaimed(level);
 
         /// <summary>True if the level is reached, has rewards and they were not claimed yet.</summary>
         public bool IsClaimable(int level)
         {
-            return _model.IsReached(level) && !_model.IsClaimed(level) && GetRewards(level).Count > 0;
+            return Model.IsReached(level) && !Model.IsClaimed(level) && GetRewards(level).Count > 0;
         }
 
         /// <summary>
@@ -114,13 +116,15 @@ namespace MyUnityPackage.ProgressionSystem
         /// </summary>
         public void SetLevelCondition(Func<int, bool> canReach)
         {
-            _model.CanReach = canReach;
+            Model.CanReach = canReach;
         }
 
         /// <summary>Levels up with the XP already earned, once a level condition is met.</summary>
         public void RefreshLevel()
         {
-            AnnounceProgress(_model.Refresh());
+            List<int> reached = Model.Refresh();
+            if (reached.Count > 0)
+                AnnounceProgress(reached);
         }
 
         /// <summary>Adds XP. Calls made while XP is being processed (e.g. an XP reward) are queued to keep events ordered.</summary>
@@ -152,7 +156,7 @@ namespace MyUnityPackage.ProgressionSystem
                 return false;
 
             // Marked first: a reward granting XP must not be able to claim this level again.
-            _model.MarkClaimed(level);
+            Model.MarkClaimed(level);
             foreach (var reward in GetRewards(level))
             {
                 if (reward != null)
@@ -168,7 +172,7 @@ namespace MyUnityPackage.ProgressionSystem
         /// <summary>Claims every pending level.</summary>
         public void ClaimAll()
         {
-            for (int level = 1; level <= _model.Level; level++)
+            for (int level = 1; level <= Model.Level; level++)
                 Claim(level);
         }
 
@@ -182,35 +186,36 @@ namespace MyUnityPackage.ProgressionSystem
             OnStateLoaded?.Invoke();
         }
 
-        public ProgressionState GetState() => _model.GetState();
+        public ProgressionState GetState() => Model.GetState();
 
         /// <summary>
-        /// Replaces the progression (e.g. loaded from a backend). In Auto mode, levels not marked as claimed
-        /// in the state are claimed right away; in Claim mode nothing is granted.
+        /// Replaces the progression (e.g. loaded from a backend; null for a new player). In Auto mode, levels not marked
+        /// as claimed in the state are claimed right away, level 1 included; in Claim mode nothing is granted.
         /// </summary>
         public void LoadState(ProgressionState state)
         {
-            _model.LoadState(state);
+            Model.LoadState(state);
             if (claimMode == RewardClaimMode.Auto)
                 ClaimAll();
             OnPendingClaimsChanged?.Invoke(PendingClaimCount);
             OnStateLoaded?.Invoke();
         }
 
-        /// <summary>Back to level 1 with no XP and nothing claimed.</summary>
+        /// <summary>
+        /// Back to level 1 with no XP and nothing claimed. Grants nothing: call <see cref="LoadState"/> next, with the
+        /// save of the player or null for a new one.
+        /// </summary>
         public void ResetProgress()
         {
-            _model.LoadState(null);
+            Model.LoadState(null);
             MUPLogger.Info("LevelManager : progression reset");
-            if (claimMode == RewardClaimMode.Auto)
-                ClaimAll();
             OnPendingClaimsChanged?.Invoke(PendingClaimCount);
             OnStateLoaded?.Invoke();
         }
 
         private void ApplyXp(int amount)
         {
-            AnnounceProgress(_model.AddXp(amount));
+            AnnounceProgress(Model.AddXp(amount));
         }
 
         private void AnnounceProgress(List<int> reached)
@@ -223,7 +228,7 @@ namespace MyUnityPackage.ProgressionSystem
                 OnLevelUp?.Invoke(level);
             }
 
-            OnXpChanged?.Invoke(_model.XpInLevel, _model.XpToNextLevel);
+            OnXpChanged?.Invoke(Model.XpInLevel, Model.XpToNextLevel);
             OnPendingClaimsChanged?.Invoke(PendingClaimCount);
         }
     }

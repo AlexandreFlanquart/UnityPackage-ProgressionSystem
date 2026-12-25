@@ -105,8 +105,10 @@ namespace MyUnityPackage.ProgressionSystem
             AddXp(Math.Max(0, state.totalXp));
             if (state.claimedLevels == null)
                 return;
+            // Kept even when not reached (locked by CanReach for now, or XP table raised since the save): its rewards
+            // were granted once, reaching it again must not grant them again.
             foreach (int level in state.claimedLevels)
-                MarkClaimed(level);
+                _claimed.Add(level);
         }
     }
 }
