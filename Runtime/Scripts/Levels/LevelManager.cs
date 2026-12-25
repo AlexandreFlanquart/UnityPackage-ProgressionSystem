@@ -75,6 +75,9 @@ namespace MyUnityPackage.ProgressionSystem
             ServiceLocator.RemoveService<LevelManager>(this);
         }
 
+        /// <summary>XP needed to go from a level (1-based) to the next one. 0 at the max level.</summary>
+        public int GetXpToNextLevel(int level) => Model.GetXpToNextLevel(level);
+
         /// <summary>Message of a level (1-based). Null if it has none.</summary>
         public string GetMessage(int level) => progression != null ? progression.GetMessage(level) : null;
 

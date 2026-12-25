@@ -17,6 +17,15 @@ public class LevelProgressionTests
     }
 
     [Test]
+    public void GetXpToNextLevel_IsZeroFromTheMaxLevel()
+    {
+        var p = Create();
+        Assert.AreEqual(100, p.GetXpToNextLevel(1));
+        Assert.AreEqual(300, p.GetXpToNextLevel(3));
+        Assert.AreEqual(0, p.GetXpToNextLevel(4));
+    }
+
+    [Test]
     public void AddXp_BelowThreshold_KeepsLevel()
     {
         var p = Create();

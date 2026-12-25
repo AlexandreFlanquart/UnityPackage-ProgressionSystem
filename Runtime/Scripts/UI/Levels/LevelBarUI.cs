@@ -226,9 +226,18 @@ namespace MyUnityPackage.ProgressionSystem
                 pulseTarget.localScale = Vector3.one;
         }
 
+        // The XP text counts along, for the level on screen (SetText does not allocate).
         private void SetFill(float value)
         {
             fill.fillAmount = value;
+            if (xpText == null)
+                return;
+
+            int xpToNext = _manager.GetXpToNextLevel(_displayedLevel);
+            if (xpToNext > 0)
+                xpText.SetText("{0} / {1}", Mathf.Round(value * xpToNext), xpToNext);
+            else
+                xpText.text = ProgressionText.Localize(maxText);
         }
 
         private void SetTexts()

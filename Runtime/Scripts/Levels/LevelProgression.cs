@@ -35,7 +35,7 @@ namespace MyUnityPackage.ProgressionSystem
         /// <see cref="Refresh"/> when the condition may have changed. A level reached is never taken back.
         /// </summary>
         public Func<int, bool> CanReach { get; set; }
-        public int XpToNextLevel => IsMaxLevel ? 0 : _xpToNext[Level - 1];
+        public int XpToNextLevel => GetXpToNextLevel(Level);
         public float Progress01 => IsMaxLevel ? 1f : (float)XpInLevel / XpToNextLevel;
 
         /// <param name="xpToNext">XP needed to go from level n to n+1, at index n-1 (values below 1 are raised to 1).</param>
@@ -45,6 +45,9 @@ namespace MyUnityPackage.ProgressionSystem
             for (int i = 0; i < _xpToNext.Length; i++)
                 _xpToNext[i] = Math.Max(1, xpToNext[i]);
         }
+
+        /// <summary>XP needed to go from a level (1-based) to the next one. 0 at the max level.</summary>
+        public int GetXpToNextLevel(int level) => level >= MaxLevel ? 0 : _xpToNext[level - 1];
 
         /// <summary>Adds XP and returns the levels reached, in order. All XP is kept, even past the max level.</summary>
         public List<int> AddXp(int amount)
