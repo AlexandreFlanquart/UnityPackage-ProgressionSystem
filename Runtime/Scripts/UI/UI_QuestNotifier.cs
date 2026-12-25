@@ -106,7 +106,9 @@ namespace MyUnityPackage.ProgressionSystem
 
         private void OnDisable()
         {
-            // The coroutine stops with the object: allow it to restart (queued notifications are kept).
+            // Disabling only this component does not stop the coroutine. It restarts in OnEnable (the notification on
+            // screen and the queued ones are kept).
+            StopAllCoroutines();
             _isRunning = false;
         }
 
@@ -182,12 +184,14 @@ namespace MyUnityPackage.ProgressionSystem
             Show();
             while (_queue.Count > 0)
             {
-                Display(_queue.Dequeue());
+                Display(_queue.Peek());
                 yield return Animate(true);
                 for (float t = 0f; t < hideAfterDelay && !_dismissed; t += Time.unscaledDeltaTime)
                     yield return null;
                 yield return Animate(false);
                 banner.gameObject.SetActive(false);
+                // Only now: disabling the object stops this coroutine, and the banner must be shown again.
+                _queue.Dequeue();
                 yield return new WaitForSecondsRealtime(timeBetweenQueue);
             }
 

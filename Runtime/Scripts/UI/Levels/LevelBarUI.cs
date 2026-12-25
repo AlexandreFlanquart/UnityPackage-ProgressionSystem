@@ -54,8 +54,8 @@ namespace MyUnityPackage.ProgressionSystem
         /// <summary>True when the bar animates by itself on each gain (standalone).</summary>
         public bool AnimatesOnXpChange => animateOnXpChange;
 
-        /// <summary>True when the bar shows less XP than the progression holds.</summary>
-        public bool IsBehind => _manager != null && _displayedXp != _manager.TotalXp;
+        /// <summary>True when the bar shows less than the progression holds: XP, or a level unlocked without new XP.</summary>
+        public bool IsBehind => _manager != null && (_displayedXp != _manager.TotalXp || _displayedLevel < _manager.Level);
 
         private void Start()
         {
@@ -70,6 +70,13 @@ namespace MyUnityPackage.ProgressionSystem
             _manager.OnStateLoaded += Refresh;
             _manager.OnPendingClaimsChanged += RefreshClaimBadge;
             Refresh();
+        }
+
+        // A standalone fill cut by OnDisable does not go on: show the current progression.
+        private void OnEnable()
+        {
+            if (animateOnXpChange)
+                Refresh();
         }
 
         private void OnDisable() => StopStandaloneFill();
@@ -119,8 +126,10 @@ namespace MyUnityPackage.ProgressionSystem
 
                     while (_displayedLevel < _manager.Level)
                     {
+                        // Read before the wait: Refresh (language change) may move the displayed level meanwhile.
+                        int nextLevel = _displayedLevel + 1;
                         await FillTo(1f, cancellationToken);
-                        _displayedLevel++;
+                        _displayedLevel = nextLevel;
                         SetFill(0f);
                         SetLevelText();
                         onLevelCrossed?.Invoke();

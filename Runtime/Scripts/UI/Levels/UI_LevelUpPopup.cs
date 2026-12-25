@@ -54,9 +54,10 @@ namespace MyUnityPackage.ProgressionSystem
         private LevelManager _manager;
         private bool _playing;
         private bool _dismissed;
+        private bool _closeRequested;
         private int _currentLevel;
 
-        /// <summary>Raised when the popup closes after showing its levels.</summary>
+        /// <summary>Raised when the popup closes: its levels were shown, or <see cref="Hide"/> was called.</summary>
         public event System.Action Closed;
 
         /// <summary>True when the popup opens by itself at each level up.</summary>
@@ -74,6 +75,15 @@ namespace MyUnityPackage.ProgressionSystem
         {
             base.Show();
             ApplySorting();
+        }
+
+        /// <summary>Closes the popup: the levels not shown yet are dropped and <see cref="Play"/> completes.</summary>
+        public override void Hide()
+        {
+            _closeRequested = true;
+            _dismissed = true;
+            _standaloneLevels.Clear();
+            base.Hide();
         }
 
         protected override void Awake()
@@ -126,11 +136,15 @@ namespace MyUnityPackage.ProgressionSystem
                 return;
 
             _playing = true;
+            _closeRequested = false;
             Show();
             try
             {
                 foreach (int level in levels)
                 {
+                    if (_closeRequested)
+                        break;
+
                     _currentLevel = level;
                     _dismissed = false;
                     Setup(level);
@@ -144,7 +158,7 @@ namespace MyUnityPackage.ProgressionSystem
             }
             finally
             {
-                Hide();
+                base.Hide();
                 _playing = false;
             }
 
@@ -216,7 +230,7 @@ namespace MyUnityPackage.ProgressionSystem
 
         private async Awaitable Animate(bool entering, CancellationToken token)
         {
-            for (float t = 0f; t < 1f; )
+            for (float t = 0f; t < 1f && !_closeRequested; )
             {
                 t += Time.unscaledDeltaTime / animationDuration;
                 float k = Mathf.Clamp01(t);

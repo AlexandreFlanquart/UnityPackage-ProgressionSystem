@@ -71,6 +71,9 @@ namespace MyUnityPackage.ProgressionSystem
             }
         }
 
+        // A gain received, or cut, while this component was disabled.
+        private void OnEnable() => TryAutoPlay();
+
         private void OnDisable() => Cut();
 
         private void OnDestroy()
@@ -115,6 +118,12 @@ namespace MyUnityPackage.ProgressionSystem
             }
             if (!_pending || !isActiveAndEnabled)
                 return;
+            // Cut once everything was shown (last pulse of the bar, popup closing): no intro for nothing.
+            if (bar != null && !bar.IsBehind && _levels.Count == 0)
+            {
+                _pending = false;
+                return;
+            }
 
             _playback = CancellationTokenSource.CreateLinkedTokenSource(destroyCancellationToken);
             CancellationTokenSource playback = _playback;
@@ -151,7 +160,8 @@ namespace MyUnityPackage.ProgressionSystem
             {
                 var levels = new List<int>(_levels);
                 await levelUpPopup.Play(levels, token);
-                _levels.RemoveRange(0, levels.Count);
+                // A handler of the popup's Closed may have loaded or reset the progression, which clears the list.
+                _levels.RemoveRange(0, Mathf.Min(levels.Count, _levels.Count));
             }
             else
             {

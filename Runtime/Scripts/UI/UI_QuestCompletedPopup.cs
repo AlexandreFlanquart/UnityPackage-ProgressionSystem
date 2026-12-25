@@ -54,7 +54,7 @@ namespace MyUnityPackage.ProgressionSystem
         private bool _running;
         private bool _dismissed;
 
-        /// <summary>Raised once every queued quest has been shown and the popup is hidden.</summary>
+        /// <summary>Raised when the popup closes: every queued quest was shown, or <see cref="Hide"/> was called.</summary>
         public event System.Action Closed;
 
         // Applied again on every Show: Unity drops overrideSorting set while the canvas is disabled.
@@ -71,6 +71,18 @@ namespace MyUnityPackage.ProgressionSystem
             ApplySorting();
         }
 
+        /// <summary>Closes the popup and drops the queued quests.</summary>
+        public override void Hide()
+        {
+            bool wasOpen = IsVisible;
+            StopAllCoroutines();
+            _queue.Clear();
+            _running = false;
+            base.Hide();
+            if (wasOpen)
+                Closed?.Invoke();
+        }
+
         protected override void Awake()
         {
             base.Awake();
@@ -82,13 +94,14 @@ namespace MyUnityPackage.ProgressionSystem
 
         private void OnEnable()
         {
-            // Completions received while the object was disabled are shown now.
+            // Shown now: the completions received while the object was disabled, and the one it interrupted.
             TryRun();
         }
 
         private void OnDisable()
         {
-            // The coroutine stops with the object: allow it to restart (queued quests are kept).
+            // Disabling only this component does not stop the coroutine. It restarts in OnEnable (queued quests are kept).
+            StopAllCoroutines();
             _running = false;
         }
 
@@ -129,7 +142,7 @@ namespace MyUnityPackage.ProgressionSystem
             while (_queue.Count > 0)
             {
                 _dismissed = false;
-                Setup(_queue.Dequeue());
+                Setup(_queue.Peek());
                 if (showSound != null)
                     showSound.PlayUI();
 
@@ -137,11 +150,11 @@ namespace MyUnityPackage.ProgressionSystem
                 for (float t = 0f; !_dismissed && (autoHideDelay <= 0f || t < autoHideDelay); t += Time.unscaledDeltaTime)
                     yield return null;
                 yield return Animate(false);
+                // Only now: disabling the object stops this coroutine, and the quest must be shown again.
+                _queue.Dequeue();
             }
 
             Hide();
-            _running = false;
-            Closed?.Invoke();
         }
 
         private void Setup(Quest quest)
