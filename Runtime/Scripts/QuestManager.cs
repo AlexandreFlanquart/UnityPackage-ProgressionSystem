@@ -32,12 +32,23 @@ namespace MyUnityPackage.ProgressionSystem
 
         private void Awake()
         {
-            ServiceLocator.AddService<QuestManager>(gameObject);
+            // The next scene may be loaded before the previous one, and its manager, are unloaded.
+            ServiceLocator.AddService<QuestManager>(gameObject, replaceExisting: true);
         }
 
         private void OnDestroy()
         {
             ServiceLocator.RemoveService<QuestManager>(this);
+            // The objectives listen to game events that may outlive the scene: they would go on and grant the rewards again.
+            foreach (var quest in _questDataDict.Values)
+                quest.StopObjectives();
+        }
+
+        // Raised once at the end of a load or a reset, not for each quest.
+        private void RaiseStateChanged()
+        {
+            if (!_loading)
+                OnQuestStateChanged?.Invoke();
         }
 
         /// <summary>Loads the quests and creates their cards. Call it once, when the scene is ready.</summary>
@@ -49,12 +60,11 @@ namespace MyUnityPackage.ProgressionSystem
 
             var panel = ServiceLocator.GetService<UI_QuestPanel>();
             Transform container = questsContainer != null ? questsContainer : (panel != null ? panel.CardsContainer : null);
-            if (container == null || container.childCount == 0)
-            {
-                MUPLogger.Error("QuestManager : no quest container, add a UI_QuestPanel or set questsContainer (first child = card template)", this);
-                return;
-            }
-            _questTemplate = container.GetChild(0);
+            _questTemplate = container != null && container.childCount > 0 ? container.GetChild(0) : null;
+            if (container == null)
+                MUPLogger.Info("QuestManager : no UI_QuestPanel nor questsContainer, the quests run without cards", this);
+            else if (_questTemplate == null)
+                MUPLogger.Error("QuestManager : the quest container has no card template (first child), the quests run without cards", this);
 
             // Fill the dictionary
             foreach (var data in GetQuestAssets())
@@ -79,10 +89,13 @@ namespace MyUnityPackage.ProgressionSystem
                 }
 
                 _questDataDict.Add(quest.id, quest);
-                quest.OnStarted += () => OnQuestStateChanged?.Invoke();
+                quest.OnStarted += RaiseStateChanged;
                 quest.OnProgressionChanged += () => NotifyStepCompleted(quest);
                 quest.OnCompleted += () => OnQuestCompleted(quest);
                 MUPLogger.Info(quest.id + " loaded");
+
+                if (_questTemplate == null)
+                    continue;
 
                 // Instantiate the quest card
                 Transform card = Instantiate(_questTemplate, container);
@@ -114,7 +127,8 @@ namespace MyUnityPackage.ProgressionSystem
                 if (_completedPopup != null)
                     _completedPopup.ShowQuestCompleted(quest);
             }
-            OnQuestStateChanged?.Invoke();
+            TrackQuest(quest, false);
+            RaiseStateChanged();
         }
 
         private void NotifyStepCompleted(Quest quest)
@@ -160,9 +174,10 @@ namespace MyUnityPackage.ProgressionSystem
                 return;
             }
 
-            quest.Active(true);
+            // Announced first: a quest whose objectives are already done completes as soon as it is activated.
             if (_notifierQuestUI != null)
                 _notifierQuestUI.ShowQuestUnlocked(quest, showViewButton);
+            quest.Active(true);
         }
 
         /// <summary>Tracks a quest in the tracker screen (only one tracked quest at a time) or stops tracking it.</summary>
@@ -178,7 +193,7 @@ namespace MyUnityPackage.ProgressionSystem
                     _trackedQuest = null;
                     if (_trackerUI != null)
                         _trackerUI.Hide();
-                    OnQuestStateChanged?.Invoke();
+                    RaiseStateChanged();
                 }
                 return;
             }
@@ -195,7 +210,7 @@ namespace MyUnityPackage.ProgressionSystem
                 _trackerUI.Setup(quest);
                 _trackerUI.Show();
             }
-            OnQuestStateChanged?.Invoke();
+            RaiseStateChanged();
         }
 
         /// <summary>Fills the cards and the quest screens again, after the game language changed.</summary>
@@ -250,6 +265,8 @@ namespace MyUnityPackage.ProgressionSystem
 
             if (_notifierQuestUI != null)
                 _notifierQuestUI.Hide();
+            if (_completedPopup != null)
+                _completedPopup.Hide();
             ServiceLocator.GetService<UI_QuestPanel>()?.ClearSelection();
             MUPLogger.Info("QuestManager : progression reset");
             OnQuestStateChanged?.Invoke();
@@ -277,14 +294,16 @@ namespace MyUnityPackage.ProgressionSystem
         }
 
         /// <summary>
-        /// Restores a snapshot taken by <see cref="GetState"/>, after <see cref="Init"/>. Nothing is granted or announced.
-        /// Quests missing from the snapshot stay as they are.
+        /// Restores a snapshot taken by <see cref="GetState"/>, after <see cref="Init"/>. Nothing is announced, and what
+        /// was already completed grants nothing. A quest whose objectives turn out to be done once restored completes
+        /// and grants its rewards: load the levels and the wallet first. Quests missing from the snapshot stay as they are.
         /// </summary>
         public void LoadState(QuestsState state)
         {
             if (state == null || state.quests == null)
                 return;
 
+            var restored = new List<Quest>();
             _loading = true;
             try
             {
@@ -293,20 +312,27 @@ namespace MyUnityPackage.ProgressionSystem
                     if (questState == null)
                         continue;
                     if (_questDataDict.TryGetValue(questState.id, out var quest))
-                        quest.LoadState(questState);
+                    {
+                        quest.Restore(questState);
+                        restored.Add(quest);
+                    }
                     else
                         MUPLogger.Warning("QuestManager : saved quest '" + questState.id + "' no longer exists, ignored", this);
                 }
+
+                if (!string.IsNullOrEmpty(state.trackedQuestId) && _questDataDict.TryGetValue(state.trackedQuestId, out var tracked) && !tracked.isCompleted)
+                    TrackQuest(tracked, true);
+                else if (_trackedQuest != null)
+                    TrackQuest(_trackedQuest, false);
+
+                // Once every quest is restored: one completing as it resumes may make the game activate or track another one.
+                foreach (var quest in restored)
+                    quest.Resume();
             }
             finally
             {
                 _loading = false;
             }
-
-            if (!string.IsNullOrEmpty(state.trackedQuestId) && _questDataDict.TryGetValue(state.trackedQuestId, out var tracked) && !tracked.isCompleted)
-                TrackQuest(tracked, true);
-            else if (_trackedQuest != null)
-                TrackQuest(_trackedQuest, false);
 
             OnQuestStateChanged?.Invoke();
         }

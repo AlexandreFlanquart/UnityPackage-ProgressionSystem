@@ -33,7 +33,6 @@ namespace MyUnityPackage.ProgressionSystem
         [SerializeField] private GameObject selectedImage;
 
         private Quest quest;
-        private QuestManager questManager;
 
         /// <summary>The quest displayed by this card (null on the template).</summary>
         public Quest Quest => quest;
@@ -42,14 +41,13 @@ namespace MyUnityPackage.ProgressionSystem
 
         public void Setup(Quest _quest)
         {
-            questManager = ServiceLocator.GetService<QuestManager>();
             quest = _quest;
             MUPLogger.Info("Setup QuestUI - " + " id : " + quest.id + " title : " + quest.title);
             RefreshTexts();
 
             quest.OnStarted += RefreshState;
             quest.OnProgressionChanged += UpdateQuestUI;
-            quest.OnCompleted += OnQuestCompleted;
+            quest.OnCompleted += RefreshState;
             quest.OnTrackChanged += RefreshState;
             UpdateQuestUI();
             RefreshState();
@@ -72,7 +70,7 @@ namespace MyUnityPackage.ProgressionSystem
                 return;
             quest.OnStarted -= RefreshState;
             quest.OnProgressionChanged -= UpdateQuestUI;
-            quest.OnCompleted -= OnQuestCompleted;
+            quest.OnCompleted -= RefreshState;
             quest.OnTrackChanged -= RefreshState;
         }
 
@@ -94,12 +92,6 @@ namespace MyUnityPackage.ProgressionSystem
         {
             if (IsLocked) return;
             ServiceLocator.GetService<UI_QuestPanel>()?.Select(quest);
-        }
-
-        private void OnQuestCompleted()
-        {
-            questManager.TrackQuest(quest, false);
-            RefreshState();
         }
 
         private void RefreshState()

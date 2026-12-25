@@ -32,15 +32,30 @@ namespace MyUnityPackage.ProgressionSystem
             }
         }
 
-        /// <summary>Starts every objective. Idempotent: objectives are never started twice (no double subscription).</summary>
+        /// <summary>
+        /// Starts every objective. Idempotent: objectives are never started twice (no double subscription).
+        /// A step restored with all its objectives done completes at once.
+        /// </summary>
         public void Start()
         {
             if (_started)
                 return;
+
+            if (isCompleted)
+            {
+                OnCompleted?.Invoke();
+                return;
+            }
+
             _started = true;
             MUPLogger.Info("QuestStep : Start");
             foreach (var objective in objectives)
+            {
                 objective.Start();
+                // An objective already done may complete the step, which stops it: the next ones must not start.
+                if (!_started)
+                    return;
+            }
         }
 
         /// <summary>Stops every objective. Does nothing if the step is not started.</summary>

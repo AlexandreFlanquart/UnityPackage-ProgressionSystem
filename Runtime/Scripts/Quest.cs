@@ -61,11 +61,11 @@ namespace MyUnityPackage.ProgressionSystem
 
             MUPLogger.Info("active : " + _active + " on " + id);
             isActive = _active;
-            if (isActive)
-                steps[currentProgression].Start();
-            else
+            if (!isActive)
                 steps[currentProgression].Stop();
+            // Raised before the objectives start: one already done may complete the quest at once.
             OnStarted?.Invoke();
+            StartCurrentStep();
         }
 
         /// <summary>Snapshot of the quest (status, current step and its objectives progress).</summary>
@@ -83,16 +83,23 @@ namespace MyUnityPackage.ProgressionSystem
         }
 
         /// <summary>
-        /// Restores a snapshot taken by <see cref="GetState"/> on a freshly created quest. Nothing is granted or
-        /// announced: only <see cref="OnProgressionChanged"/> and <see cref="OnStarted"/> are raised so the UI refreshes.
+        /// Restores a snapshot taken by <see cref="GetState"/>. A completed quest is not completed again: only
+        /// <see cref="OnProgressionChanged"/> and <see cref="OnStarted"/> are raised so the UI refreshes. A quest whose
+        /// objectives turn out to be done as they start goes on and may complete.
         /// </summary>
         public void LoadState(QuestState state)
         {
             if (state == null)
                 return;
+            Restore(state);
+            Resume();
+        }
 
-            if (isActive && !isCompleted)
-                steps[currentProgression].Stop();
+        /// <summary>First half of <see cref="LoadState"/>: takes the snapshot, without any event nor objective started.</summary>
+        internal void Restore(QuestState state)
+        {
+            StopObjectives();
+            ResetSteps();
 
             currentProgression = Math.Clamp(state.step, 0, maxProgression);
             if (!isCompleted)
@@ -100,12 +107,34 @@ namespace MyUnityPackage.ProgressionSystem
 
             // A completed quest stays active (not locked) in the UI.
             isActive = state.active || isCompleted;
-            if (isActive && !isCompleted)
-                steps[currentProgression].Start();
-
             MUPLogger.Info("Quest : " + id + " state loaded (step " + currentProgression + "/" + maxProgression + ")");
+        }
+
+        /// <summary>Second half of <see cref="LoadState"/>: refreshes the UI, then starts the objectives.</summary>
+        internal void Resume()
+        {
             OnProgressionChanged?.Invoke();
             OnStarted?.Invoke();
+            StartCurrentStep();
+        }
+
+        /// <summary>Stops the objectives of the current step without any event nor change of state (the quest is discarded).</summary>
+        internal void StopObjectives()
+        {
+            if (isActive && !isCompleted)
+                steps[currentProgression].Stop();
+        }
+
+        private void StartCurrentStep()
+        {
+            if (isActive && !isCompleted)
+                steps[currentProgression].Start();
+        }
+
+        private void ResetSteps()
+        {
+            foreach (QuestStep step in steps)
+                step.Restore(new int[step.objectives.Count]);
         }
 
         /// <summary>
@@ -114,12 +143,8 @@ namespace MyUnityPackage.ProgressionSystem
         /// </summary>
         public void Reset()
         {
-            if (isActive && !isCompleted)
-                steps[currentProgression].Stop();
-
-            foreach (QuestStep step in steps)
-                step.Restore(new int[step.objectives.Count]);
-
+            StopObjectives();
+            ResetSteps();
             currentProgression = 0;
             isActive = false;
             Track(false);
@@ -134,9 +159,12 @@ namespace MyUnityPackage.ProgressionSystem
             MUPLogger.Info("quest : OnProgress");
             // The finished step must release its objectives (they listen to static game events).
             steps[currentProgression].Stop();
-            currentProgression++;
+            int reached = ++currentProgression;
             MUPLogger.Info("currentProgress : " + currentProgression);
             OnProgressionChanged?.Invoke();
+            // A handler restarted or reset the quest: what follows is already done.
+            if (currentProgression != reached)
+                return;
 
             if (isCompleted)
             {
@@ -144,7 +172,7 @@ namespace MyUnityPackage.ProgressionSystem
                 MUPLogger.Info("Quest : " + id + " Completed !");
             }
             else
-                steps[currentProgression].Start();
+                StartCurrentStep(); // not if the quest was paused by OnProgressionChanged
         }
 
         public void Track(bool _track)
