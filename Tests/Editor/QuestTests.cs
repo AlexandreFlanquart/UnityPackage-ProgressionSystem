@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using MyUnityPackage.ProgressionSystem;
+using MyUnityPackage.Toolkit;
 using NUnit.Framework;
 using UnityEditor;
 using UnityEngine;
@@ -16,6 +17,16 @@ public class QuestTests
         public override void Start() => Starts++;
         public override void Stop() => Stops++;
         public void Hit(int amount = 1) => AddProgress(amount);
+    }
+
+    // Counts facts the player already owns: done as soon as it starts.
+    private class OwnedFactObjective : FakeObjective
+    {
+        public override void Start()
+        {
+            base.Start();
+            Hit(MaxProgression);
+        }
     }
 
     private class FakeObjectiveSO : ObjectiveDataSO
@@ -109,6 +120,25 @@ public class QuestTests
         }
         finally
         {
+            ProgressionText.Translator = null;
+        }
+    }
+
+    [Test]
+    public void Localize_FallsBackToTheToolkitTranslator()
+    {
+        ToolkitLocalization.Translator = term => term == "known" ? "toolkit" : null;
+        try
+        {
+            Assert.AreEqual("toolkit", ProgressionText.Localize("known"));
+            Assert.AreEqual("other", ProgressionText.Localize("other"));
+
+            ProgressionText.Translator = term => "package";
+            Assert.AreEqual("package", ProgressionText.Localize("known"));
+        }
+        finally
+        {
+            ToolkitLocalization.Translator = null;
             ProgressionText.Translator = null;
         }
     }
@@ -210,6 +240,59 @@ public class QuestTests
         Assert.AreEqual(0, quest.currentProgression);
         b.Hit();
         Assert.IsTrue(quest.isCompleted);
+    }
+
+    [Test]
+    public void Active_ObjectiveAlreadyDone_IsStartedThenCompleted()
+    {
+        var quest = NewQuest(Step(new OwnedFactObjective()));
+        var events = new List<string>();
+        quest.OnStarted += () => events.Add("started");
+        quest.OnCompleted += () => events.Add("completed");
+
+        quest.Active(true);
+
+        CollectionAssert.AreEqual(new[] { "started", "completed" }, events);
+    }
+
+    [Test]
+    public void Active_False_BetweenTwoSteps_PausesTheNextStep()
+    {
+        var first = new FakeObjective();
+        var second = new FakeObjective();
+        var quest = NewQuest(Step(first), Step(second));
+        System.Action pause = () => quest.Active(false);
+        quest.OnProgressionChanged += pause;
+        quest.Active(true);
+
+        first.Hit();
+        Assert.IsFalse(quest.isActive);
+        Assert.AreEqual(0, second.Starts);
+
+        quest.Active(true);
+        Assert.AreEqual(1, second.Starts);
+    }
+
+    [Test]
+    public void RestartedByAProgressionHandler_CompletesOnce()
+    {
+        var first = new FakeObjective();
+        var quest = NewQuest(Step(first), Step(new OwnedFactObjective()));
+        int completed = 0;
+        quest.OnCompleted += () => completed++;
+        quest.OnProgressionChanged += () =>
+        {
+            if (quest.currentProgression != 1)
+                return;
+            quest.Active(false);
+            quest.Active(true);
+        };
+        quest.Active(true);
+
+        first.Hit();
+
+        Assert.IsTrue(quest.isCompleted);
+        Assert.AreEqual(1, completed);
     }
 
     [Test]
@@ -317,6 +400,50 @@ public class QuestTests
         Assert.AreEqual(1, o.Stops);
         Assert.AreEqual(2, o.Starts);
         Assert.AreEqual(1, o.CurrentProgression);
+    }
+
+    [Test]
+    public void LoadState_StepCompletedWhileStarting_LeavesNoObjectiveStarted()
+    {
+        var done = new FakeObjective();
+        var quest = NewQuest(Step(new OwnedFactObjective(), done));
+
+        quest.LoadState(new QuestState { id = "q", active = true, step = 0, objectives = new[] { 0, 1 } });
+
+        Assert.IsTrue(quest.isCompleted);
+        Assert.AreEqual(0, done.Starts);
+    }
+
+    [Test]
+    public void LoadState_ObjectiveNowSmallerThanTheSave_MovesToTheNextStep()
+    {
+        var reduced = new FakeObjective(5);
+        var second = new FakeObjective();
+        var quest = NewQuest(Step(reduced), Step(second));
+
+        quest.LoadState(new QuestState { id = "q", active = true, step = 0, objectives = new[] { 7 } });
+
+        Assert.AreEqual(1, quest.currentProgression);
+        Assert.AreEqual(1, second.Starts);
+    }
+
+    [Test]
+    public void LoadState_OlderSave_ClearsTheStepsDoneSince()
+    {
+        var first = new FakeObjective();
+        var second = new FakeObjective();
+        var quest = NewQuest(Step(first), Step(second), Step(new FakeObjective()));
+        quest.Active(true);
+        first.Hit();
+        second.Hit();
+
+        quest.LoadState(new QuestState { id = "q", active = true, step = 0, objectives = new[] { 0 } });
+        first.Hit();
+        Assert.AreEqual(1, quest.currentProgression);
+        Assert.AreEqual(0, second.CurrentProgression);
+
+        second.Hit();
+        Assert.AreEqual(2, quest.currentProgression);
     }
 
     [Test]

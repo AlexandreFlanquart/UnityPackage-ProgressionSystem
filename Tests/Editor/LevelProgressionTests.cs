@@ -146,11 +146,12 @@ public class LevelProgressionTests
     }
 
     [Test]
-    public void LoadState_IgnoresClaimedLevelsNotReached()
+    public void LoadState_KeepsClaimedLevelsNotReached()
     {
         var p = Create();
         p.LoadState(new ProgressionState { totalXp = 100, claimedLevels = new[] { 2, 4 } });
         Assert.IsTrue(p.IsClaimed(2));
-        Assert.IsFalse(p.IsClaimed(4));
+        Assert.IsTrue(p.IsClaimed(4), "its rewards must not be granted again once it is reached");
+        CollectionAssert.AreEqual(new[] { 2, 4 }, p.GetState().claimedLevels);
     }
 }
