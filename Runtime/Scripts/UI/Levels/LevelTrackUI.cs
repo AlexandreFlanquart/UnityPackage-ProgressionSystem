@@ -52,6 +52,13 @@ namespace MyUnityPackage.ProgressionSystem
             _manager.OnStateLoaded -= RefreshAll;
         }
 
+        /// <summary>Fills the texts again after a language change.</summary>
+        public void RefreshTexts()
+        {
+            foreach (var node in _nodes)
+                node.RefreshTexts();
+        }
+
         private void OnChanged(int level) => RefreshAll();
 
         private void RefreshAll()

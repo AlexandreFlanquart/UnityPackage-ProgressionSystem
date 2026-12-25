@@ -23,13 +23,19 @@ namespace MyUnityPackage.ProgressionSystem
             _manager = manager;
             _level = level;
             levelText.text = level.ToString();
-            RewardItemUI.Populate(rewardTemplate, rewardsContainer, manager.GetRewards(level));
+            RefreshTexts();
             if (claimButton != null)
             {
                 claimButton.onClick.RemoveAllListeners();
                 claimButton.onClick.AddListener(() => _manager.Claim(_level));
             }
             Refresh();
+        }
+
+        /// <summary>Fills the rewards again (language change).</summary>
+        public void RefreshTexts()
+        {
+            RewardItemUI.Populate(rewardTemplate, rewardsContainer, _manager.GetRewards(_level));
         }
 
         public void Refresh()
